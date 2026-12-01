@@ -20,7 +20,7 @@ route readable with an ordinary API key, cached server-side for 120 s so the
 widget can never contribute to a provider rate limit. Without the bridge the
 widget says "server has no quota plugin (pi-bridge)" and stops there.
 
-On the desktop: DankMaterialShell, `curl`, `jq`. Optional: `secret-tool`
+On the desktop: DankMaterialShell 2.0.0 or newer, `curl`, `jq`. Optional: `secret-tool`
 (libsecret) for reading the API key from KeePassXC or any other
 freedesktop Secret Service vault.
 

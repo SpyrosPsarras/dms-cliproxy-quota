@@ -161,7 +161,7 @@ never sits on disk.
 ## Components
 
 ```
-plugin.json              id cliproxyQuota, requires: [curl, jq]
+plugin.json              id cliproxyQuota, dependencies: [curl, jq]
 get-quota                bash: key chain, fetch, contract pin, normalize, cache; flat JSON out
 CliproxyQuotaWidget.qml  pill + carousel popout
 CliproxyQuotaSettings.qml

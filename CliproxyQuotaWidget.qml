@@ -1,7 +1,7 @@
 import QtQuick
 import Quickshell.Io
 import qs.Common
-import qs.Widgets
+import qs.DCommon.Widgets
 import qs.Modules.Plugins
 import "translations.js" as Tr
 
@@ -51,7 +51,7 @@ PluginComponent {
             asynchronous: true
         }
 
-        DankIcon {
+        DIcon {
             anchors.centerIn: parent
             visible: parent.iconSource === ""
             name: root.pillIcon
@@ -842,7 +842,7 @@ PluginComponent {
             opacity: root.dataLive ? 1 : 0.6
             Accessible.name: root.pillTooltip
 
-            DankTooltipV2 {
+            DTooltipV2 {
                 id: rowTip
             }
 
@@ -871,7 +871,7 @@ PluginComponent {
                 anchors.verticalCenter: parent.verticalCenter
             }
 
-            DankIcon {
+            DIcon {
                 name: "warning"
                 visible: root.allProblem
                 size: root.iconSize
@@ -887,7 +887,7 @@ PluginComponent {
             opacity: root.dataLive ? 1 : 0.6
             Accessible.name: root.pillTooltip
 
-            DankTooltipV2 {
+            DTooltipV2 {
                 id: columnTip
             }
 
@@ -916,7 +916,7 @@ PluginComponent {
                 anchors.horizontalCenter: parent.horizontalCenter
             }
 
-            DankIcon {
+            DIcon {
                 name: "warning"
                 visible: root.allProblem
                 size: root.iconSize
@@ -1066,7 +1066,7 @@ PluginComponent {
                         anchors.verticalCenter: parent.verticalCenter
                         spacing: Theme.spacingXS
 
-                        DankActionButton {
+                        DActionButton {
                             iconName: "refresh"
                             buttonSize: 32
                             tooltipText: root.tr("Refresh")
@@ -1140,7 +1140,7 @@ PluginComponent {
                                         asynchronous: true
                                     }
 
-                                    DankIcon {
+                                    DIcon {
                                         anchors.centerIn: parent
                                         visible: providerTab.iconSource === ""
                                         name: root.providerIcon(providerTab.modelData.provider)
@@ -1224,7 +1224,7 @@ PluginComponent {
                     color: Theme.info
                 }
 
-                DankFlickable {
+                DFlickable {
                     id: activityScroll
                     width: parent.width
                     height: Math.max(0, root.popoutHeight - popoutRoot.headerHeight)
@@ -1324,7 +1324,7 @@ PluginComponent {
                                         }
                                     }
 
-                                    DankActionButton {
+                                    DActionButton {
                                         id: quotaBell
                                         anchors.right: parent.right
                                         anchors.top: parent.top
@@ -1537,7 +1537,7 @@ PluginComponent {
                                         color: root.liveColor(root.ringColor(accountCard.worst))
                                     }
 
-                                    DankIcon {
+                                    DIcon {
                                         id: accountChevron
                                         anchors.right: parent.right
                                         anchors.rightMargin: Theme.spacingM
@@ -1975,7 +1975,7 @@ PluginComponent {
                                                     swatch: familyRow.modelData.color
                                                 }
 
-                                                DankIcon {
+                                                DIcon {
                                                     id: familyChevron
                                                     anchors.right: parent.right
                                                     anchors.verticalCenter: parent.verticalCenter
