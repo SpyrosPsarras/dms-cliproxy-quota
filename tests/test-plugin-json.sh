@@ -26,13 +26,13 @@ for field in id name version type component; do
     fi
 done
 
-echo "=== Test 3: Requires contains jq and curl ==="
-REQUIRES=$(jq -r '.requires[]' "$PLUGIN_JSON" 2>/dev/null)
+echo "=== Test 3: Dependencies contain jq and curl ==="
+DEPENDENCIES=$(jq -r '.dependencies[]' "$PLUGIN_JSON" 2>/dev/null)
 for dep in jq curl; do
-    if echo "$REQUIRES" | grep -qx "$dep"; then
-        pass "requires contains '$dep'"
+    if echo "$DEPENDENCIES" | grep -qx "$dep"; then
+        pass "dependencies contain '$dep'"
     else
-        fail "requires missing '$dep'"
+        fail "dependencies missing '$dep'"
     fi
 done
 

@@ -1,6 +1,6 @@
 import QtQuick
 import qs.Common
-import qs.Widgets
+import qs.DCommon.Widgets
 import qs.Modules.Plugins
 
 PluginSettings {
@@ -63,6 +63,6 @@ PluginSettings {
         minimum: 1
         maximum: 30
         unit: "min"
-        leftIcon: "schedule"
+        startIcon: "schedule"
     }
 }
