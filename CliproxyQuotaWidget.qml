@@ -133,9 +133,10 @@ PluginComponent {
 
             Item {
                 width: parent.width
-                height: rowPercent.implicitHeight
+                height: Math.max(rowPercent.implicitHeight, quotaLabelRow.implicitHeight)
 
                 Row {
+                    id: quotaLabelRow
                     anchors.left: parent.left
                     anchors.right: rowReset.left
                     anchors.rightMargin: Theme.spacingS
@@ -143,9 +144,10 @@ PluginComponent {
                     spacing: Theme.spacingXS
 
                     StyledText {
-                        width: Math.min(implicitWidth, Math.max(0, parent.width - (pinIcon.visible ? pinIcon.width + Theme.spacingXS : 0)))
+                        width: Math.min(implicitWidth, Math.max(0, parent.width - (quotaRow.pinnable ? pinIcon.width + Theme.spacingXS : 0)))
                         anchors.verticalCenter: parent.verticalCenter
                         text: quotaRow.group.label || quotaRow.group.id || ""
+                        maximumLineCount: 2
                         elide: Text.ElideRight
                         font.pixelSize: Theme.fontSizeSmall
                         font.weight: quotaRow.emphasis ? Font.DemiBold : Font.Normal
@@ -154,11 +156,11 @@ PluginComponent {
 
                     DIcon {
                         id: pinIcon
-                        visible: quotaRow.pinnable && (quotaRow.pinned || rowMouse.containsMouse || quotaRow.activeFocus)
+                        visible: quotaRow.pinnable
                         anchors.verticalCenter: parent.verticalCenter
                         name: "push_pin"
                         size: 13
-                        opacity: quotaRow.pinned ? 1 : 0.65
+                        opacity: quotaRow.pinned ? 1 : ((rowMouse.containsMouse || quotaRow.activeFocus) ? 0.65 : 0)
                         color: quotaRow.pinned ? Theme.primary : Theme.surfaceVariantText
                     }
                 }
