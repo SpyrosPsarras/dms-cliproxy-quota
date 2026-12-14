@@ -127,6 +127,20 @@ Settings: vault lookup command, endpoint override (any form works — a pasted
 endpoint override matters when the widget should watch a different proxy than
 pi uses, or when pi is not installed at all.
 
+### Multiple instances
+
+To watch more than one CLIProxyAPI server at the same time, add named
+**Instances** in the plugin settings. Each instance has its own endpoint,
+vault command or literal key, untracked providers, refresh interval, and
+optional bar label, and appears as a separate widget under **Bar Settings →
+Add Widget**. Named instances do not inherit pi's config or the default vault
+command, so a second server never receives the default proxy's credentials.
+Once any named instance is added, DMS's **Bar Settings → Add Widget** lists
+only the named instances (`CLIProxyAPI Quota - <name>`); any existing default
+widget keeps working, and deleting all named instances restores the bare widget
+entry. Removing an instance stops any widget still referencing it from polling.
+Cache and usage history stay isolated per server origin.
+
 ## How it works
 
 One shell script, `get-quota`, owns everything that can fail: the key chain,

@@ -197,18 +197,66 @@ PluginComponent {
         return Tr.tr(key, lang);
     }
 
+    property var variantId: null
+    property var variantData: null
+    readonly property string activeVariantId: variantId ? String(variantId) : ""
+    property bool variantsLoaded: false
+    onVariantsChanged: if ((variants && variants.length > 0) || (pluginService && pluginId)) variantsLoaded = true
+    Component.onCompleted: Qt.callLater(() => { if (pluginService && pluginId) variantsLoaded = true; })
+    onPluginServiceChanged: Qt.callLater(() => { if (pluginService && pluginId) variantsLoaded = true; })
+    onPluginIdChanged: Qt.callLater(() => { if (pluginService && pluginId) variantsLoaded = true; })
+
+    readonly property bool variantMissing: {
+        if (activeVariantId === "" || !variantsLoaded)
+            return false;
+        var list = variants || [];
+        for (var i = 0; i < list.length; i++) {
+            if (list[i] && String(list[i].id || "") === activeVariantId)
+                return false;
+        }
+        return true;
+    }
+
+    onVariantMissingChanged: {
+        if (variantMissing) {
+            sourceChanged = false;
+            forceFetch = false;
+            quota = null;
+            lastGood = null;
+        }
+    }
+
+    readonly property var effectiveConfig: {
+        if (activeVariantId !== "") {
+            var list = variants || [];
+            for (var i = 0; i < list.length; i++) {
+                if (list[i] && String(list[i].id || "") === activeVariantId)
+                    return list[i];
+            }
+            return variantMissing ? ({}) : (variantData || ({}));
+        }
+        return pluginData || ({});
+    }
+
+    readonly property string instanceName: activeVariantId !== "" ? String(effectiveConfig.name || "").trim() : ""
+    readonly property bool showInstanceLabel: Boolean(effectiveConfig.showInstanceLabel)
+
     property string scriptPath: Qt.resolvedUrl("get-quota").toString().replace("file://", "")
-    property int refreshInterval: (pluginData.refreshInterval || 2) * 60000
+    property int refreshInterval: (effectiveConfig.refreshInterval || pluginData.refreshInterval || 2) * 60000
     property bool forceFetch: false
 
     readonly property var scriptEnvironment: {
         var env = {};
-        if (pluginData.vaultCommand !== undefined)
-            env.CLIPROXY_QUOTA_VAULT_CMD = pluginData.vaultCommand;
-        if (pluginData.endpointOverride)
-            env.CLIPROXY_QUOTA_ENDPOINT = pluginData.endpointOverride;
-        if (pluginData.literalKey)
-            env.CLIPROXY_QUOTA_KEY = pluginData.literalKey;
+        if (activeVariantId !== "") {
+            env.CLIPROXY_QUOTA_NO_PI_FALLBACK = "1";
+            env.CLIPROXY_QUOTA_VAULT_CMD = String(effectiveConfig.vaultCommand ?? "");
+        } else if (effectiveConfig.vaultCommand !== undefined) {
+            env.CLIPROXY_QUOTA_VAULT_CMD = effectiveConfig.vaultCommand;
+        }
+        if (effectiveConfig.endpointOverride)
+            env.CLIPROXY_QUOTA_ENDPOINT = effectiveConfig.endpointOverride;
+        if (effectiveConfig.literalKey)
+            env.CLIPROXY_QUOTA_KEY = effectiveConfig.literalKey;
         return env;
     }
 
@@ -230,6 +278,11 @@ PluginComponent {
         forceFetch = quota !== null || quotaProcess.running;
         quota = null;
         lastGood = null;
+        if (variantMissing) {
+            sourceChanged = false;
+            forceFetch = false;
+            return;
+        }
         if (quotaProcess.running)
             sourceChanged = true;
         else
@@ -247,7 +300,16 @@ PluginComponent {
             return true;
         });
     }
-    readonly property var untrackedProviders: parseList(pluginData.untrackedProviders)
+    function saveInstanceData(patch) {
+        if (activeVariantId !== "") {
+            pluginService?.updatePluginVariant("cliproxyQuota", activeVariantId, patch);
+            return;
+        }
+        for (var key in patch)
+            pluginService?.savePluginData("cliproxyQuota", key, patch[key]);
+    }
+
+    readonly property var untrackedProviders: parseList(effectiveConfig.untrackedProviders)
     function isUntracked(provider) {
         return untrackedProviders.indexOf(provider) !== -1;
     }
@@ -258,12 +320,12 @@ PluginComponent {
             list.push(provider);
         else
             list.splice(i, 1);
-        pluginService?.savePluginData("cliproxyQuota", "untrackedProviders", list.join(", "));
+        saveInstanceData({ untrackedProviders: list.join(", ") });
     }
 
     readonly property var visibleProviders: shown && shown.providers ? shown.providers : []
 
-    property string focusedProvider: pluginData.focusedProvider || ""
+    property string focusedProvider: effectiveConfig.focusedProvider || ""
     readonly property int focusedIndex: {
         if (visibleProviders.length === 0)
             return -1;
@@ -653,12 +715,12 @@ PluginComponent {
         var n = visibleProviders.length;
         var next = ((index % n) + n) % n;
         focusedProvider = visibleProviders[next].provider;
-        pluginService?.savePluginData("cliproxyQuota", "focusedProvider", focusedProvider);
+        saveInstanceData({ focusedProvider: focusedProvider });
     }
 
     // The provider that took the newest request. A manual focus holds until
     // that changes; then the pill follows it.
-    property string activeProvider: pluginData.activeProvider || ""
+    property string activeProvider: effectiveConfig.activeProvider || ""
     onInteractionActiveChanged: if (!interactionActive) followActiveProvider()
 
     function followActiveProvider() {
@@ -673,8 +735,15 @@ PluginComponent {
             return;
         activeProvider = newest.provider;
         focusedProvider = newest.provider;
-        pluginService?.savePluginData("cliproxyQuota", "activeProvider", activeProvider);
-        pluginService?.savePluginData("cliproxyQuota", "focusedProvider", focusedProvider);
+        if (typeof activeVariantId === "string" && activeVariantId !== "") {
+            pluginService?.updatePluginVariant("cliproxyQuota", activeVariantId, {
+                activeProvider: activeProvider,
+                focusedProvider: focusedProvider
+            });
+        } else {
+            pluginService?.savePluginData("cliproxyQuota", "activeProvider", activeProvider);
+            pluginService?.savePluginData("cliproxyQuota", "focusedProvider", focusedProvider);
+        }
     }
 
     function providerIconSource(name) {
@@ -750,6 +819,8 @@ PluginComponent {
     }
 
     function pillText(sign) {
+        if (typeof variantMissing === "boolean" && variantMissing)
+            return "\u2014";
         if (quota === null)
             return "…";
         var mark = dataLive ? "" : "?";
@@ -757,11 +828,14 @@ PluginComponent {
     }
 
     readonly property string pillTooltip: {
+        if (typeof variantMissing === "boolean" && variantMissing)
+            return tr("instance removed");
+        var prefix = instanceName !== "" ? instanceName + " · " : "";
         if (!pillProvider)
-            return quota === null ? tr("Loading…") : tr("no data");
+            return prefix + (quota === null ? tr("Loading…") : tr("no data"));
         var state = remaining >= 0 ? Math.round(remaining * 100) + "% " + tr("remaining")
                   : pillProvider.problem === true ? tr("no account is serving") : tr("no quota reported");
-        return pillProvider.provider + ": " + state + (dataLive ? "" : " · " + tr("stale"));
+        return prefix + pillProvider.provider + ": " + state + (dataLive ? "" : " · " + tr("stale"));
     }
 
     function tabTooltip(provider) {
@@ -770,10 +844,13 @@ PluginComponent {
         return provider.provider + ": " + state;
     }
 
-    readonly property string pillIcon: quota === null ? "hourglass_empty"
+    readonly property string pillIcon: variantMissing ? "cloud_off"
+        : quota === null ? "hourglass_empty"
         : pillProvider ? providerIcon(pillProvider.provider) : "cloud_off"
 
     readonly property string statusText: {
+        if (typeof variantMissing === "boolean" && variantMissing)
+            return tr("instance removed");
         if (quota === null)
             return tr("Loading…");
         var age = ago(shown ? shown.updatedAt : "");
@@ -784,8 +861,8 @@ PluginComponent {
             return dataLive || text === "" ? tr("Refreshing…") : tr("Refreshing…") + " · " + text;
         return text;
     }
-    readonly property bool needsSettings: quota !== null && (quota.status === "no-key" || quota.status === "no-endpoint")
-    readonly property color statusColor: quota && quota.status !== "ok" ? Theme.error
+    readonly property bool needsSettings: !variantMissing && quota !== null && (quota.status === "no-key" || quota.status === "no-endpoint")
+    readonly property color statusColor: variantMissing || (quota && quota.status !== "ok") ? Theme.error
         : quota && quota.stale ? Theme.warning : Theme.surfaceVariantText
 
     Process {
@@ -797,7 +874,7 @@ PluginComponent {
         stdout: SplitParser {
             onRead: data => {
                 var line = data.trim();
-                if (line === "" || root.sourceChanged)
+                if (line === "" || root.sourceChanged || root.variantMissing)
                     return;
                 try {
                     root.receive(JSON.parse(line));
@@ -814,6 +891,11 @@ PluginComponent {
         }
 
         onExited: (exitCode, exitStatus) => {
+            if (root.variantMissing) {
+                root.sourceChanged = false;
+                root.forceFetch = false;
+                return;
+            }
             if (root.sourceChanged) {
                 root.sourceChanged = false;
                 Qt.callLater(() => quotaProcess.running = true);
@@ -827,11 +909,11 @@ PluginComponent {
 
     Timer {
         interval: root.refreshInterval
-        running: true
+        running: !root.variantMissing
         repeat: true
         triggeredOnStart: true
         onTriggered: {
-            if (!quotaProcess.running)
+            if (!root.variantMissing && !quotaProcess.running)
                 quotaProcess.running = true;
         }
     }
@@ -848,6 +930,14 @@ PluginComponent {
 
             HoverHandler {
                 onHoveredChanged: hovered ? rowTip.show(root.pillTooltip, parent, 0, 0, "bottom") : rowTip.hide()
+            }
+
+            StyledText {
+                visible: root.showInstanceLabel && root.instanceName !== ""
+                text: root.instanceName
+                font.pixelSize: Theme.barTextSize(root.barThickness, root.barConfig?.fontScale, root.barConfig?.maximizeWidgetText)
+                color: Theme.surfaceVariantText
+                anchors.verticalCenter: parent.verticalCenter
             }
 
             ProviderMark {
@@ -893,6 +983,14 @@ PluginComponent {
 
             HoverHandler {
                 onHoveredChanged: hovered ? columnTip.show(root.pillTooltip, parent, 0, 0, "right") : columnTip.hide()
+            }
+
+            StyledText {
+                visible: root.showInstanceLabel && root.instanceName !== ""
+                text: root.instanceName
+                font.pixelSize: Theme.barTextSize(root.barThickness, root.barConfig?.fontScale, root.barConfig?.maximizeWidgetText)
+                color: Theme.surfaceVariantText
+                anchors.horizontalCenter: parent.horizontalCenter
             }
 
             ProviderMark {
@@ -1041,22 +1139,38 @@ PluginComponent {
 
                 Item {
                     width: parent.width
-                    height: Math.max(40, statusLine.implicitHeight + Theme.spacingS)
+                    height: Math.max(40, headerTextColumn.implicitHeight + Theme.spacingS)
 
-                    StyledText {
-                        id: statusLine
+                    Column {
+                        id: headerTextColumn
                         anchors.left: parent.left
                         anchors.leftMargin: Theme.spacingM
                         anchors.right: headerActions.left
                         anchors.rightMargin: Theme.spacingS
                         anchors.verticalCenter: parent.verticalCenter
-                        visible: root.focusedIndex >= 0
-                        text: root.statusText
-                        wrapMode: Text.WordWrap
-                        maximumLineCount: 2
-                        elide: Text.ElideRight
-                        font.pixelSize: Theme.fontSizeSmall
-                        color: root.statusColor
+                        spacing: 2
+
+                        StyledText {
+                            visible: root.instanceName !== ""
+                            width: parent.width
+                            text: root.instanceName
+                            elide: Text.ElideRight
+                            font.pixelSize: Theme.fontSizeMedium
+                            font.weight: Font.Medium
+                            color: Theme.surfaceText
+                        }
+
+                        StyledText {
+                            id: statusLine
+                            width: parent.width
+                            visible: root.focusedIndex >= 0
+                            text: root.statusText
+                            wrapMode: Text.WordWrap
+                            maximumLineCount: 2
+                            elide: Text.ElideRight
+                            font.pixelSize: Theme.fontSizeSmall
+                            color: root.statusColor
+                        }
                     }
 
                     Row {
@@ -1070,10 +1184,12 @@ PluginComponent {
                             iconName: "refresh"
                             buttonSize: 32
                             tooltipText: root.tr("Refresh")
-                            enabled: !quotaProcess.running
-                            iconColor: quotaProcess.running ? Theme.surfaceVariantText : Theme.surfaceText
+                            enabled: !quotaProcess.running && !root.variantMissing
+                            iconColor: quotaProcess.running || root.variantMissing ? Theme.surfaceVariantText : Theme.surfaceText
                             anchors.verticalCenter: parent.verticalCenter
                             onClicked: {
+                                if (root.variantMissing)
+                                    return;
                                 root.forceFetch = true;
                                 if (!quotaProcess.running)
                                     quotaProcess.running = true;
@@ -1245,11 +1361,12 @@ PluginComponent {
 
                             StyledText {
                                 width: parent.width
-                                text: root.quota === null ? root.tr("Loading…") : root.quota.error || root.tr("no data")
+                                text: root.variantMissing ? root.tr("instance removed")
+                                    : root.quota === null ? root.tr("Loading…") : root.quota.error || root.tr("no data")
                                 horizontalAlignment: Text.AlignHCenter
                                 wrapMode: Text.WordWrap
                                 font.pixelSize: Theme.fontSizeMedium
-                                color: root.quota && root.quota.status !== "ok" ? Theme.error : Theme.surfaceVariantText
+                                color: root.variantMissing || (root.quota && root.quota.status !== "ok") ? Theme.error : Theme.surfaceVariantText
                             }
 
                             StyledText {

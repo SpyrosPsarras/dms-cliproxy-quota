@@ -132,7 +132,9 @@ silences alarms, never hides data. Persisted as a comma-separated list in plugin
 settings; the fetch script knows nothing about it.
 
 **Settings.** Source (pi's config, the default, or manual endpoint + key), refresh
-interval.
+interval, and optional named instances (DMS plugin variants) so a bar can watch
+multiple CLIProxyAPI servers side by side with independent endpoints, keys,
+focus persistence, and per-instance cache/history files keyed by origin hash.
 
 ## Configuration sources
 

@@ -48,7 +48,41 @@ var strings = {
     "disabled": { fr: "désactivé", es: "desactivado" },
     "unavailable": { fr: "indisponible", es: "no disponible" },
     "unsupported": { fr: "non pris en charge", es: "no compatible" },
-    "last request": { fr: "dernière requête", es: "última solicitud" }
+    "last request": { fr: "dernière requête", es: "última solicitud" },
+    "Instances": { fr: "Instances", es: "Instancias" },
+    "Configure additional CLIProxyAPI servers as separate taskbar widgets. Once any named instance is added, DMS's Bar Settings → Add Widget lists only the named instances (CLIProxyAPI Quota - <name>); existing default widgets keep working, and deleting all named instances restores the bare widget entry.": {
+        fr: "Configurez d'autres serveurs CLIProxyAPI comme widgets distincts dans la barre. Dès qu'une instance nommée est ajoutée, Bar Settings → Add Widget dans DMS n'affiche que les instances nommées (CLIProxyAPI Quota - <nom>) ; les widgets par défaut existants continuent de fonctionner, et supprimer toutes les instances nommées restaure l'entrée du widget de base.",
+        es: "Configura servidores CLIProxyAPI adicionales como widgets separados en la barra. En cuanto se añade una instancia con nombre, Bar Settings → Add Widget en DMS muestra solo las instancias con nombre (CLIProxyAPI Quota - <nombre>); los widgets predeterminados existentes siguen funcionando, y eliminar todas las instancias con nombre restaura la entrada del widget base."
+    },
+    "No instances configured yet": { fr: "Aucune instance configurée", es: "Aún no hay instancias configuradas" },
+    "No endpoint": { fr: "Aucun point de terminaison", es: "Sin endpoint" },
+    "instance removed": { fr: "instance supprimée", es: "instancia eliminada" },
+    "Edit": { fr: "Modifier", es: "Editar" },
+    "Delete": { fr: "Supprimer", es: "Eliminar" },
+    "Add Instance": { fr: "Ajouter une instance", es: "Añadir instancia" },
+    "Edit Instance": { fr: "Modifier l'instance", es: "Editar instancia" },
+    "Instance Name": { fr: "Nom de l'instance", es: "Nombre de la instancia" },
+    "Work": { fr: "Travail", es: "Trabajo" },
+    "Endpoint URL": { fr: "URL du point de terminaison", es: "URL del endpoint" },
+    "Vault Lookup Command": { fr: "Commande de recherche dans le coffre", es: "Comando de consulta en la bóveda" },
+    "Leave empty to skip the vault for this instance, or enter a lookup command for this server's key.": {
+        fr: "Laissez vide pour ignorer le coffre pour cette instance, ou saisissez une commande de recherche pour la clé de ce serveur.",
+        es: "Déjalo vacío para omitir la bóveda en esta instancia, o introduce un comando de consulta para la clave de este servidor."
+    },
+    "API Key (literal)": { fr: "Clé API (littérale)", es: "Clave API (literal)" },
+    "Untracked Providers": { fr: "Fournisseurs non suivis", es: "Proveedores sin seguimiento" },
+    "Refresh Interval": { fr: "Intervalle d'actualisation", es: "Intervalo de actualización" },
+    "Show instance label in bar": { fr: "Afficher le nom de l'instance dans la barre", es: "Mostrar etiqueta de la instancia en la barra" },
+    "Display this instance's name beside its quota in the taskbar pill.": {
+        fr: "Afficher le nom de cette instance à côté de son quota dans la barre.",
+        es: "Muestra el nombre de esta instancia junto a su cuota en la barra."
+    },
+    "Save Changes": { fr: "Enregistrer", es: "Guardar cambios" },
+    "Cancel": { fr: "Annuler", es: "Cancelar" },
+    "Please enter an instance name": { fr: "Veuillez saisir un nom d'instance", es: "Introduce un nombre para la instancia" },
+    "Instance created: %1": { fr: "Instance créée : %1", es: "Instancia creada: %1" },
+    "Instance updated: %1": { fr: "Instance mise à jour : %1", es: "Instancia actualizada: %1" },
+    "Instance removed: %1": { fr: "Instance supprimée : %1", es: "Instancia eliminada: %1" }
 };
 
 function tr(key, lang) {

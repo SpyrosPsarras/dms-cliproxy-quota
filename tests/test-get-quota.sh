@@ -25,7 +25,7 @@ CFG
     export CLIPROXY_QUOTA_PI_CONFIG="$TMP/pi-config.json"
     export XDG_CACHE_HOME="$TMP/cache"
     export CLIPROXY_QUOTA_VAULT_CMD=""
-    unset CLIPROXY_QUOTA_ENDPOINT CLIPROXY_QUOTA_KEY 2>/dev/null || true
+    unset CLIPROXY_QUOTA_ENDPOINT CLIPROXY_QUOTA_KEY CLIPROXY_QUOTA_NO_PI_FALLBACK 2>/dev/null || true
 }
 
 run_script() {
@@ -752,6 +752,59 @@ if jq -e '.providers[0].activity[-1].accounts == {
     pass "same-day intervals sum account activity across a reset"
 else
     fail "same-day intervals sum account activity across a reset: $(jq -c '.providers[0].activity' <<<"$OUT")"
+fi
+
+echo "=== Test 13d: CLIPROXY_QUOTA_NO_PI_FALLBACK isolates credentials and endpoint from pi config ==="
+setup
+cat > "$TMP/pi-config.json" <<'CFG'
+{ "proxy": { "endpoint": "https://proxy1.test/v1", "apiKey": "pi-secret-key-1" } }
+CFG
+OUT="$(CLIPROXY_QUOTA_NO_PI_FALLBACK=1 CLIPROXY_QUOTA_VAULT_CMD="" \
+    CLIPROXY_QUOTA_ENDPOINT="https://proxy2.test/v1" CLIPROXY_QUOTA_KEY="instance-key-2" run_script)"
+if [ "$(jq -r '.status' <<<"$OUT")" = "ok" ]; then
+    pass "isolated instance with endpoint + literal key succeeds"
+else
+    fail "isolated instance status: $(jq -r '.status' <<<"$OUT")"
+fi
+CALL_LINE="$(head -1 "$TMP/shim/calls.log")"
+case "$CALL_LINE" in
+    *"https://proxy2.test/v0/resource/plugins/pi-bridge/usage"*)
+        pass "isolated instance targets proxy 2" ;;
+    *)  fail "isolated instance wrong URL: $CALL_LINE" ;;
+esac
+case "$CALL_LINE" in
+    *"Bearer instance-key-2"*)
+        pass "isolated instance sends only instance key 2" ;;
+    *)  fail "isolated instance missing key 2: $CALL_LINE" ;;
+esac
+case "$CALL_LINE" in
+    *"pi-secret-key-1"*)
+        fail "isolated instance leaked pi key 1: $CALL_LINE" ;;
+    *)  pass "isolated instance never sends pi key 1" ;;
+esac
+
+setup
+cat > "$TMP/pi-config.json" <<'CFG'
+{ "proxy": { "endpoint": "https://proxy1.test/v1", "apiKey": "pi-secret-key-1" } }
+CFG
+OUT="$(CLIPROXY_QUOTA_NO_PI_FALLBACK=1 CLIPROXY_QUOTA_VAULT_CMD="" \
+    CLIPROXY_QUOTA_ENDPOINT="https://proxy2.test/v1" run_script)"
+if [ "$(jq -r '.status' <<<"$OUT")" = "no-key" ] && [ ! -s "$TMP/shim/calls.log" ]; then
+    pass "isolated instance without key emits no-key without leaking pi key 1"
+else
+    fail "isolated instance missing-key leak: status=$(jq -r '.status' <<<"$OUT") calls=$(cat "$TMP/shim/calls.log" 2>/dev/null || true)"
+fi
+
+setup
+cat > "$TMP/pi-config.json" <<'CFG'
+{ "proxy": { "endpoint": "https://proxy1.test/v1", "apiKey": "pi-secret-key-1" } }
+CFG
+OUT="$(CLIPROXY_QUOTA_NO_PI_FALLBACK=1 CLIPROXY_QUOTA_VAULT_CMD="" \
+    CLIPROXY_QUOTA_KEY="instance-key-2" run_script)"
+if [ "$(jq -r '.status' <<<"$OUT")" = "no-endpoint" ] && [ ! -s "$TMP/shim/calls.log" ]; then
+    pass "isolated instance without endpoint emits no-endpoint without falling back to pi proxy 1"
+else
+    fail "isolated instance missing-endpoint fallback: status=$(jq -r '.status' <<<"$OUT")"
 fi
 
 echo ""

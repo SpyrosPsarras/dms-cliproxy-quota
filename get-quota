@@ -5,6 +5,7 @@ CONTRACT=2
 ROUTE="/v0/resource/plugins/pi-bridge/usage"
 DEFAULT_VAULT_CMD='secret-tool lookup Title "cliproxyapi api key"'
 VAULT_CMD="${CLIPROXY_QUOTA_VAULT_CMD-$DEFAULT_VAULT_CMD}"
+NO_PI_FALLBACK="${CLIPROXY_QUOTA_NO_PI_FALLBACK:-0}"
 CACHE_TTL_SECONDS=60
 PI_CONFIG="${CLIPROXY_QUOTA_PI_CONFIG:-$HOME/.pi/agent/pi-cliproxyapi/config.json}"
 CACHE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/cliproxy-quota"
@@ -33,7 +34,7 @@ resolve_value() {
 }
 
 endpoint=$(trim "${CLIPROXY_QUOTA_ENDPOINT:-}")
-if [ -z "$endpoint" ] && [ -f "$PI_CONFIG" ]; then
+if [ -z "$endpoint" ] && [ "$NO_PI_FALLBACK" != "1" ] && [ -f "$PI_CONFIG" ]; then
     endpoint=$(jq -r '.proxy.endpoint // empty' "$PI_CONFIG" 2>/dev/null || true)
 fi
 
@@ -41,7 +42,7 @@ key=""
 if [ -n "$VAULT_CMD" ]; then
     key=$(trim "$(sh -c "$VAULT_CMD" 2>/dev/null || true)")
 fi
-if [ -z "$key" ] && [ -f "$PI_CONFIG" ]; then
+if [ -z "$key" ] && [ "$NO_PI_FALLBACK" != "1" ] && [ -f "$PI_CONFIG" ]; then
     raw_key=$(jq -r '.proxy.apiKey // empty' "$PI_CONFIG" 2>/dev/null || true)
     [ -n "$raw_key" ] && key=$(resolve_value "$raw_key")
 fi

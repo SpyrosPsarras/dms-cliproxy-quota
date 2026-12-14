@@ -84,3 +84,9 @@ _Avoid_: muted, ignored, hidden
 **Stale**:
 Data the plugin cannot vouch for as current: the server marked it stale, or the
 fetch failed. Stale numbers are dimmed and never presented as live.
+
+**Instance**:
+A named CLIProxyAPI configuration backed by a DMS plugin variant (`cliproxyQuota:<variantId>`).
+Each instance has its own endpoint, key chain inputs, refresh interval, untracked providers,
+and focus state, and appears as its own widget under Bar Settings → Add Widget.
+_Avoid_: profile, account, server slot
