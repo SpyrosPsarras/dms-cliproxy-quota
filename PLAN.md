@@ -56,6 +56,7 @@ Contract version 2 (header), payload schema 1 (body):
   "accounts": [{
     "provider": "claude", "account": "s***@example.com", "authIndex": "43b5…",
     "label": "…", "status": "active", "disabled": false, "unavailable": false,
+    "priority": 10,                           // optional integer, default 0 (higher first)
     "success": 1163, "failed": 6, "lastRequestAt": "…",
     "supported": true, "error": "…",           // error optional
     "groups": [{
@@ -91,18 +92,22 @@ and must not copy that mapping.
 order is the server's order. Each page:
 
 - Quota card: titled with the aggregate's account (the live account that took
-  the newest request, or the worst live account when none reports a request
+  the newest request, or the worst live account in the highest-priority tier
+  when none reports a request
   time) and its `lastRequestAt`, with the provider's warnings bell; one row
   per group of that account (click to pin/unpin that group on the taskbar),
   reset countdown from `resetTime`, a bar; then
-  `success`/`failed` and `error`. The group equal to the aggregate is bold.
+  `priority` (when non-zero), `success`/`failed`, and `error`. The group equal
+  to the aggregate is bold.
   Pace shows only when over pace.
 - Account list ("Other accounts" when the quota card names one), one line
-  each, expandable: every account except the one on the quota card, including disabled
-  ones labelled as disabled. The line: account-colour dot, masked label, state tags,
-  lowest remaining percentage. Expanded: `status` when not active,
-  `lastRequestAt`, `success`/`failed` counters, `error`, per-group bars (click
-  to pin/unpin that account's group on the taskbar).
+  each, expandable: every account except the one on the quota card, ranked by
+  descending CLIProxyAPI `priority` (preserving server order on ties), including
+  disabled ones labelled as disabled. The line: account-colour dot, masked
+  label, state tags, lowest remaining percentage. Expanded: `status` when not
+  active, `priority` when non-zero, `lastRequestAt`, `success`/`failed`
+  counters, `error`, per-group bars (click to pin/unpin that account's group on
+  the taskbar).
   Disabled and unavailable accounts render but never feed the aggregate.
   Unhealthy accounts get a red border.
 - Usage: today's and the week's tokens and requests, tokens per day over the

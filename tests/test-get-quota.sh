@@ -170,7 +170,7 @@ if [ "$(jq -r '.providers[0].aggregate' <<<"$OUT")" = "0.2" ]; then
 else
     fail "last-used aggregate: $(jq -r '.providers[0].aggregate' <<<"$OUT")"
 fi
-if [ "$(jq -r '.providers[0].lastRequestEpoch' <<<"$OUT")" = "$(jq -n '"2026-08-26T13:26:00Z" | fromdateiso8601')" ]; then
+if [ "$(jq -r '.providers[0].lastRequestEpoch' <<<"$OUT")" = "$(jq -n '("2026-08-26T13:26:00Z" | fromdateiso8601) + 0.5')" ]; then
     pass "provider lastRequestEpoch is its newest request"
 else
     fail "lastRequestEpoch: $(jq -r '.providers[0].lastRequestEpoch' <<<"$OUT")"
@@ -807,6 +807,110 @@ else
     fail "isolated instance missing-endpoint fallback: status=$(jq -r '.status' <<<"$OUT")"
 fi
 
+echo "=== Test 14: account priority ranking and cold-start headline ==="
+setup
+cat > "$TMP/priority-ranking.json" <<'JSON'
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-08-26T13:28:29Z",
+  "cache": { "updatedAt": "2026-08-26T13:28:29Z", "stale": false, "ttlMs": 120000 },
+  "accounts": [
+    {
+      "provider": "acme", "account": "d***@example.com", "authIndex": "low-neg",
+      "label": "Fallback", "status": "active", "disabled": false, "unavailable": false,
+      "priority": -1, "success": 1, "failed": 0, "lastRequestAt": null, "supported": true,
+      "groups": [{ "id": "short", "label": "Short", "remainingFraction": 0.1 }]
+    },
+    {
+      "provider": "acme", "account": "a***@example.com", "authIndex": "unset-first",
+      "label": "Default 1", "status": "active", "disabled": false, "unavailable": false,
+      "success": 2, "failed": 0, "lastRequestAt": null, "supported": true,
+      "groups": [{ "id": "short", "label": "Short", "remainingFraction": 0.2 }]
+    },
+    {
+      "provider": "acme", "account": "b***@example.com", "authIndex": "high-a",
+      "label": "Primary A", "status": "active", "disabled": false, "unavailable": false,
+      "priority": 10, "success": 3, "failed": 0, "lastRequestAt": null, "supported": true,
+      "groups": [{ "id": "short", "label": "Short", "remainingFraction": 0.9 }]
+    },
+    {
+      "provider": "acme", "account": "z***@example.com", "authIndex": "zero-second",
+      "label": "Default 2", "status": "active", "disabled": false, "unavailable": false,
+      "priority": 0, "success": 4, "failed": 0, "lastRequestAt": null, "supported": true,
+      "groups": [{ "id": "short", "label": "Short", "remainingFraction": 0.3 }]
+    },
+    {
+      "provider": "acme", "account": "c***@example.com", "authIndex": "high-b",
+      "label": "Primary B", "status": "active", "disabled": false, "unavailable": false,
+      "priority": 10, "success": 5, "failed": 0, "lastRequestAt": null, "supported": true,
+      "groups": [{ "id": "short", "label": "Short", "remainingFraction": 0.6 }]
+    },
+    {
+      "provider": "acme", "account": "x***@example.com", "authIndex": "top-disabled",
+      "label": "Paused Top", "status": "active", "disabled": true, "unavailable": false,
+      "priority": 20, "success": 0, "failed": 0, "lastRequestAt": null, "supported": true,
+      "groups": [{ "id": "short", "label": "Short", "remainingFraction": 0.5 }]
+    }
+  ],
+  "unsupportedProviders": []
+}
+JSON
+export SHIM_BODY_FILE="$TMP/priority-ranking.json"
+OUT="$(run_script)"
+if jq -e '[.providers[0].accounts[].authIndex] == ["top-disabled", "high-a", "high-b", "unset-first", "zero-second", "low-neg"]' <<<"$OUT" >/dev/null; then
+    pass "accounts stably ranked by descending priority (negative below default/0, ties preserve server order)"
+else
+    fail "priority account order: $(jq -c '[.providers[0].accounts[].authIndex]' <<<"$OUT")"
+fi
+if jq -e '[.providers[0].accounts[].priority] == [20, 10, 10, null, 0, -1]' <<<"$OUT" >/dev/null; then
+    pass "priority field passed through as number or null"
+else
+    fail "priority field values: $(jq -c '[.providers[0].accounts[].priority]' <<<"$OUT")"
+fi
+if jq -e '.providers[0].aggregate == 0.6 and ([.providers[0].accounts[] | select(.headline) | .authIndex] == ["high-b"])' <<<"$OUT" >/dev/null; then
+    pass "cold-start headline picks highest-priority live tier and breaks ties by lowest bottleneck"
+else
+    fail "cold-start headline: $(jq -c '{agg: .providers[0].aggregate, headline: [.providers[0].accounts[] | select(.headline) | .authIndex]}' <<<"$OUT")"
+fi
+
+jq '(.accounts[] | select(.authIndex == "low-neg") | .lastRequestAt) = "2026-08-26T13:25:00Z"' \
+    "$TMP/priority-ranking.json" > "$TMP/priority-failover.json"
+OUT="$(SHIM_BODY_FILE="$TMP/priority-failover.json" run_script --force)"
+if jq -e '.providers[0].aggregate == 0.1 and ([.providers[0].accounts[] | select(.headline) | .authIndex] == ["low-neg"]) and (.providers[0].accounts[1].authIndex == "high-a")' <<<"$OUT" >/dev/null; then
+    pass "active lastRequestAt still wins headline during failover while accounts remain priority-ranked"
+else
+    fail "failover headline/order: $(jq -c '{agg: .providers[0].aggregate, headline: [.providers[0].accounts[] | select(.headline) | .authIndex], order: [.providers[0].accounts[].authIndex]}' <<<"$OUT")"
+fi
+
+jq '(.accounts[] | select(.authIndex == "low-neg") | .lastRequestAt) = "2026-08-26T13:25:00.002Z"
+    | (.accounts[] | select(.authIndex == "high-b") | .lastRequestAt) = "2026-08-26T13:25:00.501Z"' \
+    "$TMP/priority-ranking.json" > "$TMP/priority-frac-high-newer.json"
+OUT="$(SHIM_BODY_FILE="$TMP/priority-frac-high-newer.json" run_script --force)"
+if jq -e '.providers[0].aggregate == 0.6 and ([.providers[0].accounts[] | select(.headline) | .authIndex] == ["high-b"])' <<<"$OUT" >/dev/null; then
+    pass "same-second fractional timestamp picks strictly newer higher-priority account"
+else
+    fail "fractional high-newer headline: $(jq -c '{agg: .providers[0].aggregate, headline: [.providers[0].accounts[] | select(.headline) | .authIndex]}' <<<"$OUT")"
+fi
+
+jq '(.accounts[] | select(.authIndex == "high-b") | .lastRequestAt) = "2026-08-26T13:25:00.002Z"
+    | (.accounts[] | select(.authIndex == "low-neg") | .lastRequestAt) = "2026-08-26T13:25:00.501Z"' \
+    "$TMP/priority-ranking.json" > "$TMP/priority-frac-low-newer.json"
+OUT="$(SHIM_BODY_FILE="$TMP/priority-frac-low-newer.json" run_script --force)"
+if jq -e '.providers[0].aggregate == 0.1 and ([.providers[0].accounts[] | select(.headline) | .authIndex] == ["low-neg"])' <<<"$OUT" >/dev/null; then
+    pass "same-second fractional timestamp picks strictly newer lower-priority account"
+else
+    fail "fractional low-newer headline: $(jq -c '{agg: .providers[0].aggregate, headline: [.providers[0].accounts[] | select(.headline) | .authIndex]}' <<<"$OUT")"
+fi
+
+jq '(.accounts[] | select(.authIndex == "low-neg") | .lastRequestAt) = "2026-08-26T13:25:00.500Z"
+    | (.accounts[] | select(.authIndex == "high-b") | .lastRequestAt) = "2026-08-26T13:25:00.500Z"' \
+    "$TMP/priority-ranking.json" > "$TMP/priority-exact-tie.json"
+OUT="$(SHIM_BODY_FILE="$TMP/priority-exact-tie.json" run_script --force)"
+if jq -e '.providers[0].aggregate == 0.6 and ([.providers[0].accounts[] | select(.headline) | .authIndex] == ["high-b"])' <<<"$OUT" >/dev/null; then
+    pass "exact-equal timestamp tie breaks in favour of higher priority"
+else
+    fail "exact timestamp tie headline: $(jq -c '{agg: .providers[0].aggregate, headline: [.providers[0].accounts[] | select(.headline) | .authIndex]}' <<<"$OUT")"
+fi
 echo ""
 echo "Results: $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ] || exit 1

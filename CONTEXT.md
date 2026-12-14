@@ -12,7 +12,9 @@ _Avoid_: subscription, service, vendor
 
 **Account**:
 One credential CLIProxyAPI holds for a provider. A provider may have several;
-the proxy routes each request to whichever live account has headroom.
+the proxy routes each request to whichever live account has headroom, preferring
+higher `priority` values first (default `0`). Within a provider, accounts are
+stably ranked by descending `priority`.
 _Avoid_: auth file, subscription, user
 
 **Account colour**:
@@ -45,7 +47,7 @@ _Avoid_: usage, used, consumed
 **Aggregate**:
 A provider's headline number: the worst group of the live account that took the
 newest request. If no live account reports a request time, the worst group
-across all live accounts.
+within the highest-priority live account tier.
 The winning account has `headline: true`; the popout names it on the quota card and
 lists the other accounts below.
 _Avoid_: total, average

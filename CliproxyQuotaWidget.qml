@@ -588,6 +588,8 @@ PluginComponent {
         return [
             account.status !== "active" && (account.disabled || account.unavailable || account.supported === false)
                 ? tr(account.status) : "",
+            typeof account.priority === "number" && account.priority !== 0
+                ? tr("priority") + " " + account.priority : "",
             account.lastRequestAt && !account.headline ? tr("last request") + " " + ago(account.lastRequestAt) : "",
             formatCount(account.success || 0) + " " + tr("ok"),
             formatCount(account.failed || 0) + " " + tr("failed")

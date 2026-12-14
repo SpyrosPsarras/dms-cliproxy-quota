@@ -49,6 +49,7 @@ var strings = {
     "unavailable": { fr: "indisponible", es: "no disponible" },
     "unsupported": { fr: "non pris en charge", es: "no compatible" },
     "last request": { fr: "dernière requête", es: "última solicitud" },
+    "priority": { fr: "priorité", es: "prioridad" },
     "Instances": { fr: "Instances", es: "Instancias" },
     "Configure additional CLIProxyAPI servers as separate taskbar widgets. Once any named instance is added, DMS's Bar Settings → Add Widget lists only the named instances (CLIProxyAPI Quota - <name>); existing default widgets keep working, and deleting all named instances restores the bare widget entry.": {
         fr: "Configurez d'autres serveurs CLIProxyAPI comme widgets distincts dans la barre. Dès qu'une instance nommée est ajoutée, Bar Settings → Add Widget dans DMS n'affiche que les instances nommées (CLIProxyAPI Quota - <nom>) ; les widgets par défaut existants continuent de fonctionner, et supprimer toutes les instances nommées restaure l'entrée du widget de base.",

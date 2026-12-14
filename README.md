@@ -28,8 +28,11 @@ freedesktop Secret Service vault.
 
 - **Taskbar pill** — the focused provider's logo and a ring filled with what
   *remains* of its quota, with the number beside it (under it on a vertical bar):
-  the worst group of the live account that took the newest request, so the
-  ring tracks the account the proxy is using now. The pill follows the
+  the worst group of the live account that took the newest request — or, before
+  any account reports a request time, the worst live account in the
+  highest-priority tier (a cold-start heuristic; actual proxy routing also
+  depends on cooldowns and model registrations) — so the ring tracks the
+  account the proxy is using now. The pill follows the
   provider that took the newest request. Picking a provider by hand holds
   until requests move to another provider. A provider whose accounts are all
   not serving — disabled, unavailable, or (when supported) in a non-active
@@ -56,11 +59,12 @@ freedesktop Secret Service vault.
     ok/failed counters and any error. The group that sets the taskbar number
     is in bold. A pace warning appears only when a group is being used faster
     than its window.
-  - **Other accounts** — one line per remaining account: colour dot, name,
-    state tags and its
-    lowest remaining percentage. Click to see last request, ok/failed
-    counters, any error and per-group bars (click any row to pin that
-    account's group to the taskbar). Accounts with an error open by
+  - **Other accounts** — one line per remaining account, ranked by
+    CLIProxyAPI `priority` (higher first, server order on ties): colour dot,
+    name, state tags and its lowest remaining percentage. Click to see
+    priority (when non-zero), last request, ok/failed counters, any error and
+    per-group bars (click any row to pin that account's group to the taskbar).
+    Accounts with an error open by
     default; what you open or close stays that way across refreshes.
     Disabled accounts are listed and labelled, never silently dropped; an
     account whose provider reports no quota says "no quota reported" instead
