@@ -19,6 +19,7 @@ PluginSettings {
     property string editingVariantId: ""
     property int formRefreshInterval: 2
     property bool formShowInstanceLabel: false
+    property bool formShowAllGroups: false
 
     function resetInstanceForm() {
         editingVariantId = "";
@@ -28,9 +29,11 @@ PluginSettings {
         instanceKeyField.text = "";
         instanceKeyField.passwordVisible = false;
         instanceUntrackedField.text = "";
+        instancePinnedQuotasField.text = "";
         formRefreshInterval = 2;
         instanceRefreshSlider.value = formRefreshInterval;
         formShowInstanceLabel = false;
+        formShowAllGroups = false;
     }
 
     function loadInstanceForEdit(variant) {
@@ -43,9 +46,11 @@ PluginSettings {
         instanceKeyField.text = String(variant.literalKey || "");
         instanceKeyField.passwordVisible = false;
         instanceUntrackedField.text = String(variant.untrackedProviders || "");
+        instancePinnedQuotasField.text = String(variant.pinnedQuotas || "");
         formRefreshInterval = Number(variant.refreshInterval) || 2;
         instanceRefreshSlider.value = formRefreshInterval;
         formShowInstanceLabel = Boolean(variant.showInstanceLabel);
+        formShowAllGroups = Boolean(variant.showAllGroups);
     }
 
     function saveInstanceForm() {
@@ -59,8 +64,10 @@ PluginSettings {
             vaultCommand: instanceVaultField.text,
             literalKey: instanceKeyField.text,
             untrackedProviders: instanceUntrackedField.text,
+            pinnedQuotas: instancePinnedQuotasField.text,
             refreshInterval: formRefreshInterval,
-            showInstanceLabel: formShowInstanceLabel
+            showInstanceLabel: formShowInstanceLabel,
+            showAllGroups: formShowAllGroups
         };
         if (editingVariantId !== "") {
             config.name = name;
@@ -130,6 +137,21 @@ PluginSettings {
         maximum: 30
         unit: "min"
         startIcon: "schedule"
+    }
+
+    StringSetting {
+        settingKey: "pinnedQuotas"
+        label: root.tr("Pinned Quotas")
+        description: root.tr("Comma-separated specs to pin in the taskbar pill: provider, provider/group, or provider/account/group. Use * for all providers, or leave empty to follow the focused provider. Also toggled from the popout.")
+        defaultValue: ""
+        placeholder: "* or provider-one, provider-two/group-id"
+    }
+
+    ToggleSetting {
+        settingKey: "showAllGroups"
+        label: root.tr("Show all quota groups in bar")
+        description: root.tr("Show a ring and percentage for each quota group of each provider in the taskbar pill instead of only the lowest group.")
+        defaultValue: false
     }
 
     Rectangle {
@@ -381,6 +403,32 @@ PluginSettings {
                 spacing: Theme.spacingXS
 
                 StyledText {
+                    text: root.tr("Pinned Quotas")
+                    font.pixelSize: Theme.fontSizeSmall
+                    font.weight: Font.Medium
+                    color: Theme.surfaceText
+                }
+
+                StyledText {
+                    width: parent.width
+                    text: root.tr("Comma-separated specs to pin in the taskbar pill: provider, provider/group, or provider/account/group. Use * for all providers, or leave empty to follow the focused provider. Also toggled from the popout.")
+                    font.pixelSize: Theme.fontSizeSmall
+                    color: Theme.surfaceVariantText
+                    wrapMode: Text.WordWrap
+                }
+
+                DTextField {
+                    id: instancePinnedQuotasField
+                    width: parent.width
+                    placeholderText: "* or provider-one, provider-two/group-id"
+                }
+            }
+
+            Column {
+                width: parent.width
+                spacing: Theme.spacingXS
+
+                StyledText {
                     text: root.tr("Refresh Interval")
                     font.pixelSize: Theme.fontSizeSmall
                     font.weight: Font.Medium
@@ -410,6 +458,16 @@ PluginSettings {
                 checked: root.formShowInstanceLabel
                 onToggled: isChecked => {
                     root.formShowInstanceLabel = isChecked;
+                }
+            }
+
+            DToggle {
+                width: parent.width
+                text: root.tr("Show all quota groups in bar")
+                description: root.tr("Show a ring and percentage for each quota group of each provider in the taskbar pill instead of only the lowest group.")
+                checked: root.formShowAllGroups
+                onToggled: isChecked => {
+                    root.formShowAllGroups = isChecked;
                 }
             }
 

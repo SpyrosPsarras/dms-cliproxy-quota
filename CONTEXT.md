@@ -61,8 +61,13 @@ The provider whose live account took the newest request, by `lastRequestAt`.
 Persisted, so a change while the shell was off still moves the focus.
 
 **Pill**:
-The taskbar element: a ring for the focused provider's aggregate, plus a
-warning glyph when every tracked provider has a problem. A provider has a
+The taskbar element: by default a ring for the focused provider's aggregate,
+plus a warning glyph when every tracked provider has a problem. Can optionally
+pin specific providers or quota metrics (`pinnedQuotas`: `*` for all providers,
+`provider`, `provider/group`, or `provider/authIndex/group` — where the middle
+segment is the account's `authIndex` — also toggled directly from the popout)
+and/or display every quota group per displayed provider (`showAllGroups`),
+capped at 8 rings in the bar with a `+N` overflow badge. A provider has a
 problem when none of its accounts is serving; its tab carries a dot.
 
 **Contract version**:

@@ -82,7 +82,23 @@ var strings = {
     "Please enter an instance name": { fr: "Veuillez saisir un nom d'instance", es: "Introduce un nombre para la instancia" },
     "Instance created: %1": { fr: "Instance créée : %1", es: "Instancia creada: %1" },
     "Instance updated: %1": { fr: "Instance mise à jour : %1", es: "Instancia actualizada: %1" },
-    "Instance removed: %1": { fr: "Instance supprimée : %1", es: "Instancia eliminada: %1" }
+    "Instance removed: %1": { fr: "Instance supprimée : %1", es: "Instancia eliminada: %1" },
+    "Pinned Quotas": { fr: "Quotas épinglés", es: "Cuotas fijadas" },
+    "Comma-separated specs to pin in the taskbar pill: provider, provider/group, or provider/account/group. Use * for all providers, or leave empty to follow the focused provider. Also toggled from the popout.": {
+        fr: "Spécifications séparées par des virgules à épingler dans la barre : fournisseur, fournisseur/groupe ou fournisseur/compte/groupe. Utilisez * pour tous les fournisseurs, ou laissez vide pour suivre le fournisseur sélectionné. Aussi modifiable depuis le panneau.",
+        es: "Especificaciones separadas por comas para fijar en la barra: proveedor, proveedor/grupo o proveedor/cuenta/grupo. Usa * para todos los proveedores, o déjalo vacío para seguir al proveedor enfocado. También se alterna desde el panel."
+    },
+    "Pin %1 to taskbar": { fr: "Épingler %1 dans la barre", es: "Fijar %1 en la barra" },
+    "Unpin %1 from taskbar": { fr: "Détacher %1 de la barre", es: "Desfijar %1 de la barra" },
+    "Pin to taskbar": { fr: "Épingler dans la barre", es: "Fijar en la barra" },
+    "Unpin from taskbar": { fr: "Détacher de la barre", es: "Desfijar de la barra" },
+    "pinned": { fr: "épinglé", es: "fijado" },
+    "pinned quota unavailable": { fr: "quota épinglé indisponible", es: "cuota fijada no disponible" },
+    "Show all quota groups in bar": { fr: "Afficher tous les groupes de quota dans la barre", es: "Mostrar todos los grupos de cuota en la barra" },
+    "Show a ring and percentage for each quota group of each provider in the taskbar pill instead of only the lowest group.": {
+        fr: "Affiche un anneau et un pourcentage pour chaque groupe de quota de chaque fournisseur dans la barre au lieu du plus bas uniquement.",
+        es: "Muestra un anillo y un porcentaje para cada grupo de cuota de cada proveedor en la barra en lugar de solo el más bajo."
+    }
 };
 
 function tr(key, lang) {

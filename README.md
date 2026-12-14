@@ -44,18 +44,23 @@ freedesktop Secret Service vault.
   fetch error) and a refresh button, then one
   tab per provider with its icon and remaining percentage (the selected tab
   adds the provider's name), wrapping to a second row when they do not fit;
-  click a tab or press ←/→.
+  click a tab or press ←/→, or hover (or right-click) a tab to pin/unpin that
+  whole provider on the taskbar. Clicking a provider icon or quota ring in the
+  taskbar pill opens the popout straight to that provider (and expands the
+  pinned account if it came from Other accounts).
   Each provider page reads top to bottom:
   - **Quota card** — titled with the account these numbers come from and
-    its last request, with the provider's taskbar-warnings bell; one row per
-    quota group with its reset countdown and a bar; then the account's
+    its last request, with the provider's taskbar-warnings bell; one
+    row per quota group with its reset countdown and a bar (click any row to
+    pin or unpin that metric on the taskbar); then the account's
     ok/failed counters and any error. The group that sets the taskbar number
     is in bold. A pace warning appears only when a group is being used faster
     than its window.
   - **Other accounts** — one line per remaining account: colour dot, name,
     state tags and its
     lowest remaining percentage. Click to see last request, ok/failed
-    counters, any error and per-group bars. Accounts with an error open by
+    counters, any error and per-group bars (click any row to pin that
+    account's group to the taskbar). Accounts with an error open by
     default; what you open or close stays that way across refreshes.
     Disabled accounts are listed and labelled, never silently dropped; an
     account whose provider reports no quota says "no quota reported" instead
@@ -123,9 +128,17 @@ never writes a resolved key anywhere:
    real quota. Prefer the vault.
 
 Settings: vault lookup command, endpoint override (any form works — a pasted
-`/v1` base is stripped to its origin), literal key, refresh interval. The
-endpoint override matters when the widget should watch a different proxy than
-pi uses, or when pi is not installed at all.
+`/v1` base is stripped to its origin), literal key, untracked providers,
+refresh interval, **Pinned Quotas** (comma-separated `provider`,
+`provider/group`, or `provider/authIndex/group` specs — where the middle
+segment is the account's `authIndex` — to pin in the taskbar pill, `*` for all
+providers, or empty to follow the focused provider; also toggled directly from
+provider tabs — hover, right-click, or press `P` — and quota rows in the
+popout), and **Show all quota groups in bar** (show a ring and percentage for
+every quota group of each displayed provider instead of only its lowest group,
+capped at 8 rings plus a `+N` badge). The endpoint override
+matters when the widget should watch a different proxy than pi uses, or when pi
+is not installed at all.
 
 ### Multiple instances
 

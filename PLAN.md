@@ -93,14 +93,16 @@ order is the server's order. Each page:
 - Quota card: titled with the aggregate's account (the live account that took
   the newest request, or the worst live account when none reports a request
   time) and its `lastRequestAt`, with the provider's warnings bell; one row
-  per group of that account, reset countdown from `resetTime`, a bar; then
+  per group of that account (click to pin/unpin that group on the taskbar),
+  reset countdown from `resetTime`, a bar; then
   `success`/`failed` and `error`. The group equal to the aggregate is bold.
   Pace shows only when over pace.
 - Account list ("Other accounts" when the quota card names one), one line
   each, expandable: every account except the one on the quota card, including disabled
   ones labelled as disabled. The line: account-colour dot, masked label, state tags,
   lowest remaining percentage. Expanded: `status` when not active,
-  `lastRequestAt`, `success`/`failed` counters, `error`, per-group bars.
+  `lastRequestAt`, `success`/`failed` counters, `error`, per-group bars (click
+  to pin/unpin that account's group on the taskbar).
   Disabled and unavailable accounts render but never feed the aggregate.
   Unhealthy accounts get a red border.
 - Usage: today's and the week's tokens and requests, tokens per day over the
@@ -114,8 +116,20 @@ order is the server's order. Each page:
   mashed button degrades to a normal read). A failed fetch keeps the last good
   data on screen with muted colours.
 
-**Taskbar pill.** Ring = the focused provider's aggregate. If the focused provider has
-no groups, a glyph instead of a ring. A provider has a problem (dot on its tab)
+**Taskbar pill.** By default, ring = the focused provider's aggregate. Optional
+settings (`pinnedQuotas` for `*` or comma-separated `provider`, `provider/group`,
+or `provider/authIndex/group` — where the middle segment is the account's
+`authIndex` — also toggled directly from provider tabs and quota rows in the
+popout, and `showAllGroups` to render a ring and percentage for each group of
+each shown provider) let a pill display multiple providers or pinned quota
+metrics side by side (capped at 8 rings plus a `+N` badge) without changing the
+default single-provider view. Clicking a provider icon or quota ring in the
+pill focuses that provider (and expands and scrolls to the pinned account card
+when account-pinned) before opening or switching the popout. If every
+configured pin is missing from the current payload, the pill shows `—` and an
+unavailable tooltip rather than substituting an unrelated provider. If a
+displayed provider has
+no groups, a dash/glyph instead of a ring. A provider has a problem (dot on its tab)
 when **every** one of its accounts is troubled — `disabled`, `unavailable`, or
 (when supported) in a non-active status. One used-up account beside a serving one
 is not a problem. Warning glyph on the pill only when **every** tracked provider

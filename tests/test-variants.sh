@@ -49,6 +49,7 @@ function createHarness(initial = {}) {
         pillProvider: null,
         remaining: -1,
         dataLive: false,
+        nowMs: Date.parse('2026-11-19T12:00:00Z'),
         tr: key => key,
         ago: () => '',
         pluginService: {
@@ -72,14 +73,20 @@ function createHarness(initial = {}) {
     defineExpr('effectiveConfig', extractBlock('effectiveConfig'));
     defineExpr('instanceName', extractExpr('instanceName'));
     defineExpr('showInstanceLabel', extractExpr('showInstanceLabel'));
+    defineExpr('pinnedQuotasRaw', extractExpr('pinnedQuotasRaw'));
+    defineExpr('pinnedSpecs', extractExpr('pinnedSpecs'));
+    defineExpr('showAllGroups', extractExpr('showAllGroups'));
     defineExpr('refreshInterval', extractExpr('refreshInterval'));
     defineExpr('scriptEnvironment', extractBlock('scriptEnvironment'));
-    defineExpr('pillTooltip', extractBlock('pillTooltip'));
-    defineExpr('statusText', extractBlock('statusText'));
+    defineExpr('accountPalette', extractExpr('accountPalette'));
 
-    for (const fn of ['parseList', 'saveInstanceData', 'toggleTracking', 'focusPage', 'followActiveProvider', 'pillText'])
+    for (const fn of ['parseList', 'encodePinPart', 'decodePinPart', 'formatCountdown', 'saveInstanceData', 'toggleTracking', 'isPinned', 'togglePin', 'focusPage', 'followActiveProvider', 'providerPillQuotas', 'pillText'])
         vm.runInContext(extractFunction(fn), ctx);
 
+    defineExpr('pillItems', extractBlock('pillItems'));
+    defineExpr('pinnedMissing', extractExpr('pinnedMissing'));
+    defineExpr('pillTooltip', extractBlock('pillTooltip'));
+    defineExpr('statusText', extractBlock('statusText'));
     defineExpr('untrackedProviders', extractExpr('untrackedProviders'));
 
     return { ctx, saved, variantUpdates };
@@ -219,28 +226,32 @@ test('runtime state persists to savePluginData in default mode and updatePluginV
     });
     def.ctx.focusPage(1);
     def.ctx.toggleTracking('alpha');
+    def.ctx.togglePin('alpha/short');
     def.ctx.followActiveProvider();
     assert.equal(def.variantUpdates.length, 0);
     assert.deepEqual(def.saved, {
         focusedProvider: 'beta',
         untrackedProviders: 'alpha',
+        pinnedQuotas: 'alpha/short',
         activeProvider: 'beta',
     });
 
     const variant = createHarness({
         variantId: 'variant_9',
-        variants: [{ id: 'variant_9', name: 'Work', untrackedProviders: 'alpha' }],
+        variants: [{ id: 'variant_9', name: 'Work', untrackedProviders: 'alpha', pinnedQuotas: 'alpha' }],
         visibleProviders: providers,
         activeProvider: 'alpha',
         focusedProvider: 'alpha',
     });
     variant.ctx.focusPage(1);
     variant.ctx.toggleTracking('alpha');
+    variant.ctx.togglePin('alpha');
     variant.ctx.followActiveProvider();
     assert.deepEqual(variant.saved, {});
     assert.deepEqual(variant.variantUpdates, [
         { pluginId: 'cliproxyQuota', variantId: 'variant_9', patch: { focusedProvider: 'beta' } },
         { pluginId: 'cliproxyQuota', variantId: 'variant_9', patch: { untrackedProviders: '' } },
+        { pluginId: 'cliproxyQuota', variantId: 'variant_9', patch: { pinnedQuotas: '' } },
         { pluginId: 'cliproxyQuota', variantId: 'variant_9', patch: { activeProvider: 'beta', focusedProvider: 'beta' } },
     ]);
 });
