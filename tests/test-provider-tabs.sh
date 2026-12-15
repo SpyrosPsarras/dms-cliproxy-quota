@@ -17,6 +17,14 @@ const detailFn = source.match(/^    function accountDetail\(account\) \{[\s\S]*?
 const detailCtx = {tr: k => k, ago: () => '2m ago', formatCount: n => String(n)};
 vm.runInNewContext(detailFn + '; this.accountDetail = accountDetail;', detailCtx);
 assert.equal(detailCtx.accountDetail({status: 'active', lastRequestAt: 't', success: 5, failed: 1}), 'last request 2m ago · 5 ok · 1 failed');
+assert.equal(detailCtx.accountDetail({status: 'active', priority: 0, lastRequestAt: 't', success: 5, failed: 1}), 'last request 2m ago · 5 ok · 1 failed',
+    'default priority 0 is omitted from detail');
+assert.equal(detailCtx.accountDetail({status: 'active', priority: null, lastRequestAt: 't', success: 5, failed: 1}), 'last request 2m ago · 5 ok · 1 failed',
+    'null priority is omitted from detail');
+assert.equal(detailCtx.accountDetail({status: 'active', priority: 10, lastRequestAt: 't', success: 5, failed: 1}), 'priority 10 · last request 2m ago · 5 ok · 1 failed',
+    'non-zero positive priority shows in detail');
+assert.equal(detailCtx.accountDetail({status: 'active', priority: -2, success: 1, failed: 0}), 'priority -2 · 1 ok · 0 failed',
+    'negative priority shows in detail');
 assert.equal(detailCtx.accountDetail({status: 'error', unavailable: true, success: 0, failed: 0}), 'error · 0 ok · 0 failed',
     'a non-active status shows in the detail when another tag took the header');
 assert.match(source, /^    onInteractionActiveChanged: if \(!interactionActive\) followActiveProvider\(\)$/m,

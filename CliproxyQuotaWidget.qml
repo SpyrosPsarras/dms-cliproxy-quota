@@ -37,7 +37,8 @@ PluginComponent {
     }
 
     component ProviderMark: Item {
-        readonly property string iconSource: root.pillProvider ? root.providerIconSource(root.pillProvider.provider) : ""
+        property var providerData: root.pillProvider
+        readonly property string iconSource: providerData ? root.providerIconSource(providerData.provider) : ""
         width: root.iconSize
         height: root.iconSize
 
@@ -54,16 +55,27 @@ PluginComponent {
         DIcon {
             anchors.centerIn: parent
             visible: parent.iconSource === ""
-            name: root.pillIcon
+            name: root.variantMissing ? "cloud_off"
+                : root.quota === null ? "hourglass_empty"
+                : parent.providerData ? root.providerIcon(parent.providerData.provider) : "cloud_off"
             size: root.iconSize
             color: Theme.surfaceVariantText
         }
     }
 
-    component QuotaRow: Column {
+    component QuotaRow: Item {
         id: quotaRow
         property var group: ({})
         property bool emphasis: false
+        property string pinSpec: ""
+        property bool pinned: false
+        signal pinToggled(string spec)
+        signal revealed(Item item)
+
+        readonly property bool pinnable: pinSpec !== ""
+        readonly property string focusKey: pinnable ? "quota:" + pinSpec : ""
+        readonly property Item focusTarget: quotaRow
+        readonly property bool rowHeader: true
         readonly property real fraction: Math.max(0, Math.min(1, group.remainingFraction || 0))
         readonly property real overPace: {
             var ws = group.windowSeconds;
@@ -73,65 +85,141 @@ PluginComponent {
             var elapsed = Math.max(0, Math.min(1, 1 - remainMs / (ws * 1000)));
             return Math.round(((1 - fraction) - elapsed) * 100);
         }
-        spacing: 4
+        readonly property string pinTip: pinned ? root.tr("Unpin from taskbar") : root.tr("Pin to taskbar")
+        implicitHeight: rowContent.implicitHeight + (pinnable ? 8 : 0)
+        height: implicitHeight
 
-        Item {
-            width: parent.width
-            height: rowPercent.implicitHeight
-
-            StyledText {
-                anchors.left: parent.left
-                anchors.right: rowReset.left
-                anchors.rightMargin: Theme.spacingS
-                anchors.verticalCenter: parent.verticalCenter
-                text: quotaRow.group.label || quotaRow.group.id || ""
-                elide: Text.ElideRight
-                font.pixelSize: Theme.fontSizeSmall
-                font.weight: quotaRow.emphasis ? Font.DemiBold : Font.Normal
-                color: Theme.surfaceText
+        activeFocusOnTab: pinnable
+        Accessible.role: pinnable ? Accessible.CheckBox : Accessible.Grouping
+        Accessible.name: (group.label || group.id || "") + (pinnable ? " · " + pinTip : "")
+        Accessible.checked: pinned
+        Accessible.onPressAction: if (pinnable) pinToggled(pinSpec)
+        Keys.onSpacePressed: if (pinnable) pinToggled(pinSpec)
+        Keys.onReturnPressed: if (pinnable) pinToggled(pinSpec)
+        Keys.onEnterPressed: if (pinnable) pinToggled(pinSpec)
+        onActiveFocusChanged: {
+            if (activeFocus && pinnable) {
+                root.focusKey = focusKey;
+                revealed(quotaRow);
             }
+        }
+        onVisibleChanged: if (!visible) pinTooltip.hide()
+        onPinTipChanged: if (rowMouse.containsMouse && pinnable) pinTooltip.show(pinTip, quotaRow, 0, 0, "top")
+        Component.onDestruction: pinTooltip.hide()
 
-            StyledText {
-                id: rowReset
-                anchors.right: rowPercent.left
-                anchors.rightMargin: Theme.spacingS
-                anchors.verticalCenter: parent.verticalCenter
-                text: root.formatCountdown(quotaRow.group.resetTime)
-                font.pixelSize: Theme.fontSizeSmall
-                color: Theme.surfaceVariantText
-            }
-
-            StyledText {
-                id: rowPercent
-                anchors.right: parent.right
-                anchors.verticalCenter: parent.verticalCenter
-                text: Math.round(quotaRow.fraction * 100) + "%"
-                font.pixelSize: quotaRow.emphasis ? Theme.fontSizeMedium : Theme.fontSizeSmall
-                font.weight: quotaRow.emphasis ? Font.Bold : Font.Medium
-                font.features: ({ tnum: 1 })
-                color: root.liveColor(root.ringColor(quotaRow.fraction))
-            }
+        DTooltipV2 {
+            id: pinTooltip
         }
 
         Rectangle {
-            width: parent.width
-            height: quotaRow.emphasis ? 8 : 6
-            radius: height / 2
-            color: Theme.surfaceVariant
+            visible: quotaRow.pinnable && (quotaRow.pinned || rowMouse.containsMouse || quotaRow.activeFocus)
+            anchors.fill: parent
+            anchors.leftMargin: -6
+            anchors.rightMargin: -6
+            radius: 6
+            color: quotaRow.pinned
+                ? Theme.withAlpha(Theme.primary, rowMouse.containsMouse ? 0.14 : 0.08)
+                : Theme.withAlpha(Theme.surfaceText, 0.05)
+            border.width: quotaRow.activeFocus ? 1 : 0
+            border.color: Theme.primary
+        }
+
+        Column {
+            id: rowContent
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: 4
+
+            Item {
+                width: parent.width
+                height: Math.max(rowPercent.implicitHeight, quotaLabelRow.implicitHeight)
+
+                Row {
+                    id: quotaLabelRow
+                    anchors.left: parent.left
+                    anchors.right: rowReset.left
+                    anchors.rightMargin: Theme.spacingS
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: Theme.spacingXS
+
+                    StyledText {
+                        width: Math.min(implicitWidth, Math.max(0, parent.width - (quotaRow.pinnable ? pinIcon.width + Theme.spacingXS : 0)))
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: quotaRow.group.label || quotaRow.group.id || ""
+                        maximumLineCount: 2
+                        elide: Text.ElideRight
+                        font.pixelSize: Theme.fontSizeSmall
+                        font.weight: quotaRow.emphasis ? Font.DemiBold : Font.Normal
+                        color: Theme.surfaceText
+                    }
+
+                    DIcon {
+                        id: pinIcon
+                        visible: quotaRow.pinnable
+                        anchors.verticalCenter: parent.verticalCenter
+                        name: "push_pin"
+                        size: 13
+                        opacity: quotaRow.pinned ? 1 : ((rowMouse.containsMouse || quotaRow.activeFocus) ? 0.65 : 0)
+                        color: quotaRow.pinned ? Theme.primary : Theme.surfaceVariantText
+                    }
+                }
+
+                StyledText {
+                    id: rowReset
+                    anchors.right: rowPercent.left
+                    anchors.rightMargin: Theme.spacingS
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: root.formatCountdown(quotaRow.group.resetTime)
+                    font.pixelSize: Theme.fontSizeSmall
+                    color: Theme.surfaceVariantText
+                }
+
+                StyledText {
+                    id: rowPercent
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: Math.round(quotaRow.fraction * 100) + "%"
+                    font.pixelSize: quotaRow.emphasis ? Theme.fontSizeMedium : Theme.fontSizeSmall
+                    font.weight: quotaRow.emphasis ? Font.Bold : Font.Medium
+                    font.features: ({ tnum: 1 })
+                    color: root.liveColor(root.ringColor(quotaRow.fraction))
+                }
+            }
 
             Rectangle {
-                width: parent.width * quotaRow.fraction
-                height: parent.height
-                radius: parent.radius
-                color: root.liveColor(root.ringColor(quotaRow.fraction))
+                width: parent.width
+                height: quotaRow.emphasis ? 8 : 6
+                radius: height / 2
+                color: Theme.surfaceVariant
+
+                Rectangle {
+                    width: parent.width * quotaRow.fraction
+                    height: parent.height
+                    radius: parent.radius
+                    color: root.liveColor(root.ringColor(quotaRow.fraction))
+                }
+            }
+
+            StyledText {
+                visible: quotaRow.overPace >= 1 && quotaRow.fraction > 0
+                text: quotaRow.overPace + "% " + root.tr("over pace")
+                font.pixelSize: Theme.fontSizeSmall - 1
+                color: root.liveColor(Theme.warning)
             }
         }
 
-        StyledText {
-            visible: quotaRow.overPace >= 1 && quotaRow.fraction > 0
-            text: quotaRow.overPace + "% " + root.tr("over pace")
-            font.pixelSize: Theme.fontSizeSmall - 1
-            color: root.liveColor(Theme.warning)
+        MouseArea {
+            id: rowMouse
+            anchors.fill: parent
+            anchors.leftMargin: -6
+            anchors.rightMargin: -6
+            enabled: quotaRow.pinnable
+            hoverEnabled: quotaRow.pinnable
+            cursorShape: quotaRow.pinnable ? Qt.PointingHandCursor : Qt.ArrowCursor
+            onEntered: if (quotaRow.pinnable) pinTooltip.show(quotaRow.pinTip, quotaRow, 0, 0, "top")
+            onExited: pinTooltip.hide()
+            onClicked: if (quotaRow.pinnable) quotaRow.pinToggled(quotaRow.pinSpec)
         }
     }
 
@@ -197,18 +285,69 @@ PluginComponent {
         return Tr.tr(key, lang);
     }
 
+    property var variantId: null
+    property var variantData: null
+    readonly property string activeVariantId: variantId ? String(variantId) : ""
+    property bool variantsLoaded: false
+    onVariantsChanged: if ((variants && variants.length > 0) || (pluginService && pluginId)) variantsLoaded = true
+    Component.onCompleted: Qt.callLater(() => { if (pluginService && pluginId) variantsLoaded = true; })
+    onPluginServiceChanged: Qt.callLater(() => { if (pluginService && pluginId) variantsLoaded = true; })
+    onPluginIdChanged: Qt.callLater(() => { if (pluginService && pluginId) variantsLoaded = true; })
+
+    readonly property bool variantMissing: {
+        if (activeVariantId === "" || !variantsLoaded)
+            return false;
+        var list = variants || [];
+        for (var i = 0; i < list.length; i++) {
+            if (list[i] && String(list[i].id || "") === activeVariantId)
+                return false;
+        }
+        return true;
+    }
+
+    onVariantMissingChanged: {
+        if (variantMissing) {
+            sourceChanged = false;
+            forceFetch = false;
+            quota = null;
+            lastGood = null;
+        }
+    }
+
+    readonly property var effectiveConfig: {
+        if (activeVariantId !== "") {
+            var list = variants || [];
+            for (var i = 0; i < list.length; i++) {
+                if (list[i] && String(list[i].id || "") === activeVariantId)
+                    return list[i];
+            }
+            return variantMissing ? ({}) : (variantData || ({}));
+        }
+        return pluginData || ({});
+    }
+
+    readonly property string instanceName: activeVariantId !== "" ? String(effectiveConfig.name || "").trim() : ""
+    readonly property bool showInstanceLabel: Boolean(effectiveConfig.showInstanceLabel)
+    readonly property string pinnedQuotasRaw: String(effectiveConfig.pinnedQuotas || "").trim()
+    readonly property var pinnedSpecs: parseList(pinnedQuotasRaw)
+    readonly property bool showAllGroups: Boolean(effectiveConfig.showAllGroups)
+
     property string scriptPath: Qt.resolvedUrl("get-quota").toString().replace("file://", "")
-    property int refreshInterval: (pluginData.refreshInterval || 2) * 60000
+    property int refreshInterval: (effectiveConfig.refreshInterval || pluginData.refreshInterval || 2) * 60000
     property bool forceFetch: false
 
     readonly property var scriptEnvironment: {
         var env = {};
-        if (pluginData.vaultCommand !== undefined)
-            env.CLIPROXY_QUOTA_VAULT_CMD = pluginData.vaultCommand;
-        if (pluginData.endpointOverride)
-            env.CLIPROXY_QUOTA_ENDPOINT = pluginData.endpointOverride;
-        if (pluginData.literalKey)
-            env.CLIPROXY_QUOTA_KEY = pluginData.literalKey;
+        if (activeVariantId !== "") {
+            env.CLIPROXY_QUOTA_NO_PI_FALLBACK = "1";
+            env.CLIPROXY_QUOTA_VAULT_CMD = String(effectiveConfig.vaultCommand ?? "");
+        } else if (effectiveConfig.vaultCommand !== undefined) {
+            env.CLIPROXY_QUOTA_VAULT_CMD = effectiveConfig.vaultCommand;
+        }
+        if (effectiveConfig.endpointOverride)
+            env.CLIPROXY_QUOTA_ENDPOINT = effectiveConfig.endpointOverride;
+        if (effectiveConfig.literalKey)
+            env.CLIPROXY_QUOTA_KEY = effectiveConfig.literalKey;
         return env;
     }
 
@@ -230,6 +369,11 @@ PluginComponent {
         forceFetch = quota !== null || quotaProcess.running;
         quota = null;
         lastGood = null;
+        if (variantMissing) {
+            sourceChanged = false;
+            forceFetch = false;
+            return;
+        }
         if (quotaProcess.running)
             sourceChanged = true;
         else
@@ -247,7 +391,16 @@ PluginComponent {
             return true;
         });
     }
-    readonly property var untrackedProviders: parseList(pluginData.untrackedProviders)
+    function saveInstanceData(patch) {
+        if (activeVariantId !== "") {
+            pluginService?.updatePluginVariant("cliproxyQuota", activeVariantId, patch);
+            return;
+        }
+        for (var key in patch)
+            pluginService?.savePluginData("cliproxyQuota", key, patch[key]);
+    }
+
+    readonly property var untrackedProviders: parseList(effectiveConfig.untrackedProviders)
     function isUntracked(provider) {
         return untrackedProviders.indexOf(provider) !== -1;
     }
@@ -258,12 +411,39 @@ PluginComponent {
             list.push(provider);
         else
             list.splice(i, 1);
-        pluginService?.savePluginData("cliproxyQuota", "untrackedProviders", list.join(", "));
+        saveInstanceData({ untrackedProviders: list.join(", ") });
+    }
+    function encodePinPart(s) {
+        return String(s || "").replace(/%/g, "%25").replace(/\//g, "%2F").replace(/,/g, "%2C");
+    }
+    function decodePinPart(s) {
+        return String(s || "").replace(/%(25|2[fF]|2[cC])/g, (_, hex) => {
+            var upper = hex.toUpperCase();
+            return upper === "25" ? "%" : upper === "2F" ? "/" : ",";
+        });
+    }
+    function isPinned(spec) {
+        return pinnedQuotasRaw !== "*" && pinnedSpecs.indexOf(spec) !== -1;
+    }
+    function togglePin(spec) {
+        if (!spec)
+            return;
+        if (pinnedQuotasRaw === "*") {
+            saveInstanceData({ pinnedQuotas: spec });
+            return;
+        }
+        var list = pinnedSpecs.slice();
+        var i = list.indexOf(spec);
+        if (i === -1)
+            list.push(spec);
+        else
+            list.splice(i, 1);
+        saveInstanceData({ pinnedQuotas: list.join(", ") });
     }
 
     readonly property var visibleProviders: shown && shown.providers ? shown.providers : []
 
-    property string focusedProvider: pluginData.focusedProvider || ""
+    property string focusedProvider: effectiveConfig.focusedProvider || ""
     readonly property int focusedIndex: {
         if (visibleProviders.length === 0)
             return -1;
@@ -274,6 +454,125 @@ PluginComponent {
         return 0;
     }
     readonly property var pillProvider: focusedIndex >= 0 ? visibleProviders[focusedIndex] : null
+    readonly property var pillItems: {
+        if (pinnedQuotasRaw === "")
+            return pillProvider ? [{ provider: pillProvider, quotas: providerPillQuotas(pillProvider) }] : [];
+        if (pinnedQuotasRaw === "*") {
+            var allItems = [];
+            for (var a = 0; a < visibleProviders.length; a++)
+                allItems.push({ provider: visibleProviders[a], quotas: providerPillQuotas(visibleProviders[a]) });
+            return allItems;
+        }
+        var byName = {};
+        for (var i = 0; i < visibleProviders.length; i++)
+            byName[visibleProviders[i].provider] = visibleProviders[i];
+        var items = [];
+        function appendItem(provider, quotas) {
+            if (!provider || quotas.length === 0)
+                return;
+            if (items.length > 0 && items[items.length - 1].provider.provider === provider.provider) {
+                items[items.length - 1].quotas = items[items.length - 1].quotas.concat(quotas);
+                return;
+            }
+            items.push({ provider: provider, quotas: quotas });
+        }
+        function findGroup(groups, groupId) {
+            for (var g = 0; g < groups.length; g++) {
+                if (groups[g] && groups[g].id === groupId)
+                    return groups[g];
+            }
+            return null;
+        }
+        for (var j = 0; j < pinnedSpecs.length; j++) {
+            var parts = pinnedSpecs[j].split("/");
+            var provider = byName[decodePinPart(parts[0])];
+            if (!provider)
+                continue;
+            if (parts.length === 1) {
+                appendItem(provider, providerPillQuotas(provider));
+            } else if (parts.length === 2) {
+                var groupId = decodePinPart(parts[1]);
+                if (!groupId)
+                    continue;
+                var aggGroup = findGroup(provider.aggregateGroups || [], groupId);
+                if (!aggGroup) {
+                    var pAccounts = provider.accounts || [];
+                    for (var h = 0; h < pAccounts.length; h++) {
+                        if (pAccounts[h] && pAccounts[h].headline) {
+                            aggGroup = findGroup(pAccounts[h].groups || [], groupId);
+                            break;
+                        }
+                    }
+                }
+                if (!aggGroup)
+                    continue;
+                var aggFraction = typeof aggGroup.remainingFraction === "number"
+                    ? Math.max(0, Math.min(1, aggGroup.remainingFraction)) : -1;
+                appendItem(provider, [{
+                    label: aggGroup.label || aggGroup.id || "",
+                    fraction: aggFraction,
+                    resetTime: aggGroup.resetTime || "",
+                    accountLabel: "",
+                    authIndex: ""
+                }]);
+            } else {
+                var authIndex = decodePinPart(parts[1]);
+                var accGroupId = decodePinPart(parts.slice(2).join("/"));
+                if (!authIndex || !accGroupId)
+                    continue;
+                var accounts = provider.accounts || [];
+                var account = null;
+                for (var k = 0; k < accounts.length; k++) {
+                    if (accounts[k] && accounts[k].authIndex === authIndex) {
+                        account = accounts[k];
+                        break;
+                    }
+                }
+                if (!account)
+                    continue;
+                var accGroup = findGroup(account.groups || [], accGroupId);
+                if (!accGroup)
+                    continue;
+                var accFraction = typeof accGroup.remainingFraction === "number"
+                    ? Math.max(0, Math.min(1, accGroup.remainingFraction)) : -1;
+                appendItem(provider, [{
+                    label: accGroup.label || accGroup.id || "",
+                    fraction: accFraction,
+                    resetTime: accGroup.resetTime || "",
+                    accountLabel: account.label || account.account || "",
+                    authIndex: authIndex
+                }]);
+            }
+        }
+        return items;
+    }
+    readonly property bool pinnedMissing: pinnedQuotasRaw !== "" && pinnedQuotasRaw !== "*" && visibleProviders.length > 0 && pillItems.length === 0
+    readonly property int maxPillQuotas: 8
+    readonly property var pillDisplay: {
+        var items = [];
+        var used = 0;
+        var overflow = 0;
+        for (var i = 0; i < pillItems.length; i++) {
+            var entry = pillItems[i];
+            var quotas = entry.quotas || [];
+            var remainingSlots = maxPillQuotas - used;
+            if (remainingSlots <= 0) {
+                overflow += quotas.length;
+                continue;
+            }
+            if (quotas.length <= remainingSlots) {
+                items.push(entry);
+                used += quotas.length;
+            } else {
+                items.push({ provider: entry.provider, quotas: quotas.slice(0, remainingSlots) });
+                used += remainingSlots;
+                overflow += quotas.length - remainingSlots;
+            }
+        }
+        return { items: items, overflow: overflow };
+    }
+    readonly property var visiblePillItems: pillDisplay.items
+    readonly property int pillOverflowCount: pillDisplay.overflow
     readonly property real remaining: typeof pillProvider?.aggregate === "number" ? pillProvider.aggregate : -1
     // The group that sets the taskbar number, worth marking only when there is a choice.
     readonly property int limitingGroup: {
@@ -291,6 +590,8 @@ PluginComponent {
         return [
             account.status !== "active" && (account.disabled || account.unavailable || account.supported === false)
                 ? tr(account.status) : "",
+            typeof account.priority === "number" && account.priority !== 0
+                ? tr("priority") + " " + account.priority : "",
             account.lastRequestAt && !account.headline ? tr("last request") + " " + ago(account.lastRequestAt) : "",
             formatCount(account.success || 0) + " " + tr("ok"),
             formatCount(account.failed || 0) + " " + tr("failed")
@@ -596,6 +897,7 @@ PluginComponent {
 
     property var expandedAccounts: ({})
     property string focusKey: ""
+    property string pendingRevealKey: ""
     function toggleAccount(key, expanded) {
         var next = Object.assign({}, expandedAccounts);
         next[key] = !expanded;
@@ -653,12 +955,44 @@ PluginComponent {
         var n = visibleProviders.length;
         var next = ((index % n) + n) % n;
         focusedProvider = visibleProviders[next].provider;
-        pluginService?.savePluginData("cliproxyQuota", "focusedProvider", focusedProvider);
+        saveInstanceData({ focusedProvider: focusedProvider });
+    }
+
+    function focusPillTarget(providerName, authIndex) {
+        if (!providerName || visibleProviders.length === 0)
+            return false;
+        var targetIndex = -1;
+        for (var i = 0; i < visibleProviders.length; i++) {
+            if (visibleProviders[i] && visibleProviders[i].provider === providerName) {
+                targetIndex = i;
+                break;
+            }
+        }
+        if (targetIndex < 0)
+            return false;
+        var providerChanged = pillProvider ? pillProvider.provider !== providerName : focusedProvider !== providerName;
+        var accountExpanded = false;
+        if (authIndex) {
+            if (expandedAccounts[authIndex] !== true) {
+                var next = Object.assign({}, expandedAccounts);
+                next[authIndex] = true;
+                expandedAccounts = next;
+                accountExpanded = true;
+            }
+            pendingRevealKey = (!interactionActive || providerChanged || accountExpanded) ? ("account:" + authIndex) : "";
+        } else {
+            pendingRevealKey = "";
+        }
+        if (providerChanged || focusedProvider !== providerName) {
+            focusedProvider = providerName;
+            saveInstanceData({ focusedProvider: focusedProvider });
+        }
+        return Boolean(interactionActive) && (providerChanged || accountExpanded);
     }
 
     // The provider that took the newest request. A manual focus holds until
     // that changes; then the pill follows it.
-    property string activeProvider: pluginData.activeProvider || ""
+    property string activeProvider: effectiveConfig.activeProvider || ""
     onInteractionActiveChanged: if (!interactionActive) followActiveProvider()
 
     function followActiveProvider() {
@@ -673,8 +1007,15 @@ PluginComponent {
             return;
         activeProvider = newest.provider;
         focusedProvider = newest.provider;
-        pluginService?.savePluginData("cliproxyQuota", "activeProvider", activeProvider);
-        pluginService?.savePluginData("cliproxyQuota", "focusedProvider", focusedProvider);
+        if (typeof activeVariantId === "string" && activeVariantId !== "") {
+            pluginService?.updatePluginVariant("cliproxyQuota", activeVariantId, {
+                activeProvider: activeProvider,
+                focusedProvider: focusedProvider
+            });
+        } else {
+            pluginService?.savePluginData("cliproxyQuota", "activeProvider", activeProvider);
+            pluginService?.savePluginData("cliproxyQuota", "focusedProvider", focusedProvider);
+        }
     }
 
     function providerIconSource(name) {
@@ -749,19 +1090,100 @@ PluginComponent {
         return Theme.error || "#f44336";
     }
 
-    function pillText(sign) {
+    function providerPillQuotas(provider) {
+        if (!provider)
+            return [];
+        var groups = provider.aggregateGroups || [];
+        if (showAllGroups && groups.length > 0) {
+            var list = [];
+            for (var i = 0; i < groups.length; i++) {
+                var group = groups[i];
+                var fraction = typeof group.remainingFraction === "number"
+                    ? Math.max(0, Math.min(1, group.remainingFraction)) : -1;
+                list.push({
+                    label: group.label || group.id || "",
+                    fraction: fraction,
+                    resetTime: group.resetTime || "",
+                    accountLabel: "",
+                    authIndex: ""
+                });
+            }
+            return list;
+        }
+        var agg = typeof provider.aggregate === "number"
+            ? Math.max(0, Math.min(1, provider.aggregate)) : -1;
+        return [{
+            label: "",
+            fraction: agg,
+            resetTime: "",
+            accountLabel: "",
+            authIndex: ""
+        }];
+    }
+
+    function quotaPillText(fraction, sign) {
         if (quota === null)
             return "…";
         var mark = dataLive ? "" : "?";
+        return fraction < 0 ? "\u2014" + mark : Math.round(fraction * 100) + sign + mark;
+    }
+
+    function pillText(sign) {
+        if (typeof variantMissing === "boolean" && variantMissing)
+            return "\u2014";
+        if (quota === null)
+            return "…";
+        var mark = dataLive ? "" : "?";
+        if (typeof pinnedMissing === "boolean" && pinnedMissing)
+            return "\u2014" + mark;
         return remaining < 0 ? (pillProvider ? "\u2014" : "") + mark : Math.round(remaining * 100) + sign + mark;
     }
 
     readonly property string pillTooltip: {
-        if (!pillProvider)
-            return quota === null ? tr("Loading…") : tr("no data");
-        var state = remaining >= 0 ? Math.round(remaining * 100) + "% " + tr("remaining")
-                  : pillProvider.problem === true ? tr("no account is serving") : tr("no quota reported");
-        return pillProvider.provider + ": " + state + (dataLive ? "" : " · " + tr("stale"));
+        if (typeof variantMissing === "boolean" && variantMissing)
+            return tr("instance removed");
+        var prefix = instanceName !== "" ? instanceName + " · " : "";
+        if (typeof pinnedMissing === "boolean" && pinnedMissing)
+            return prefix + tr("pinned quota unavailable") + ": " + pinnedSpecs.join(", ") + (dataLive ? "" : " · " + tr("stale"));
+        if (pillItems.length === 0)
+            return prefix + (quota === null ? tr("Loading…") : tr("no data"));
+        if (pillItems.length === 1 && pillItems[0].quotas.length === 1
+            && pillItems[0].quotas[0].label === "" && pillItems[0].quotas[0].accountLabel === "") {
+            var single = pillItems[0].provider;
+            var agg = pillItems[0].quotas[0].fraction;
+            var state = agg >= 0 ? Math.round(agg * 100) + "% " + tr("remaining")
+                      : single.problem === true ? tr("no account is serving") : tr("no quota reported");
+            return prefix + single.provider + ": " + state + (dataLive ? "" : " · " + tr("stale"));
+        }
+        var lines = [];
+        for (var i = 0; i < pillItems.length; i++) {
+            var item = pillItems[i];
+            var provider = item.provider;
+            var quotas = item.quotas || [];
+            if (quotas.length === 1 && quotas[0].label === "" && quotas[0].accountLabel === "") {
+                var pAgg = quotas[0].fraction;
+                var pState = pAgg >= 0 ? Math.round(pAgg * 100) + "% " + tr("remaining")
+                           : provider.problem === true ? tr("no account is serving") : tr("no quota reported");
+                lines.push(provider.provider + ": " + pState);
+            } else {
+                var parts = [];
+                for (var j = 0; j < quotas.length; j++) {
+                    var q = quotas[j];
+                    var pct = q.fraction >= 0 ? Math.round(q.fraction * 100) + "%" : "\u2014";
+                    var head = q.accountLabel !== ""
+                        ? (q.label !== "" ? q.accountLabel + " " + q.label : q.accountLabel)
+                        : q.label;
+                    var countdown = formatCountdown(q.resetTime);
+                    parts.push((head !== "" ? head + " " : "") + pct + (countdown ? " (" + countdown + ")" : ""));
+                }
+                lines.push(provider.provider + ": " + parts.join(" · "));
+            }
+        }
+        if (lines.length === 1)
+            return prefix + lines[0] + (dataLive ? "" : " · " + tr("stale"));
+        if (instanceName !== "")
+            return instanceName + (dataLive ? "" : " · " + tr("stale")) + "\n" + lines.join("\n");
+        return lines.join("\n") + (dataLive ? "" : "\n" + tr("stale"));
     }
 
     function tabTooltip(provider) {
@@ -770,10 +1192,13 @@ PluginComponent {
         return provider.provider + ": " + state;
     }
 
-    readonly property string pillIcon: quota === null ? "hourglass_empty"
+    readonly property string pillIcon: variantMissing ? "cloud_off"
+        : quota === null ? "hourglass_empty"
         : pillProvider ? providerIcon(pillProvider.provider) : "cloud_off"
 
     readonly property string statusText: {
+        if (typeof variantMissing === "boolean" && variantMissing)
+            return tr("instance removed");
         if (quota === null)
             return tr("Loading…");
         var age = ago(shown ? shown.updatedAt : "");
@@ -784,8 +1209,8 @@ PluginComponent {
             return dataLive || text === "" ? tr("Refreshing…") : tr("Refreshing…") + " · " + text;
         return text;
     }
-    readonly property bool needsSettings: quota !== null && (quota.status === "no-key" || quota.status === "no-endpoint")
-    readonly property color statusColor: quota && quota.status !== "ok" ? Theme.error
+    readonly property bool needsSettings: !variantMissing && quota !== null && (quota.status === "no-key" || quota.status === "no-endpoint")
+    readonly property color statusColor: variantMissing || (quota && quota.status !== "ok") ? Theme.error
         : quota && quota.stale ? Theme.warning : Theme.surfaceVariantText
 
     Process {
@@ -797,7 +1222,7 @@ PluginComponent {
         stdout: SplitParser {
             onRead: data => {
                 var line = data.trim();
-                if (line === "" || root.sourceChanged)
+                if (line === "" || root.sourceChanged || root.variantMissing)
                     return;
                 try {
                     root.receive(JSON.parse(line));
@@ -814,6 +1239,11 @@ PluginComponent {
         }
 
         onExited: (exitCode, exitStatus) => {
+            if (root.variantMissing) {
+                root.sourceChanged = false;
+                root.forceFetch = false;
+                return;
+            }
             if (root.sourceChanged) {
                 root.sourceChanged = false;
                 Qt.callLater(() => quotaProcess.running = true);
@@ -827,47 +1257,152 @@ PluginComponent {
 
     Timer {
         interval: root.refreshInterval
-        running: true
+        running: !root.variantMissing
         repeat: true
         triggeredOnStart: true
         onTriggered: {
-            if (!quotaProcess.running)
+            if (!root.variantMissing && !quotaProcess.running)
                 quotaProcess.running = true;
         }
     }
 
     horizontalBarPill: Component {
         Row {
-            spacing: Theme.spacingXS
+            id: rowPillRoot
+            spacing: Theme.spacingS
             opacity: root.dataLive ? 1 : 0.6
             Accessible.name: root.pillTooltip
 
             DTooltipV2 {
                 id: rowTip
+                multiline: true
             }
 
             HoverHandler {
-                onHoveredChanged: hovered ? rowTip.show(root.pillTooltip, parent, 0, 0, "bottom") : rowTip.hide()
+                id: rowHover
+                onHoveredChanged: {
+                    if (hovered) {
+                        root.nowMs = Date.now();
+                        rowTip.show(root.pillTooltip, rowPillRoot, 0, 0, "bottom");
+                    } else {
+                        rowTip.hide();
+                    }
+                }
             }
 
-            ProviderMark {
-                anchors.verticalCenter: parent.verticalCenter
+            Connections {
+                target: root
+                function onPillTooltipChanged() {
+                    if (rowHover.hovered)
+                        rowTip.show(root.pillTooltip, rowPillRoot, 0, 0, "bottom");
+                }
             }
-
-            QuotaRing {
-                width: root.iconSize
-                height: root.iconSize
-                visible: root.remaining >= 0
-                fraction: root.remaining
-                anchors.verticalCenter: parent.verticalCenter
-            }
-
 
             StyledText {
-                text: root.pillText("%")
-                visible: text !== ""
+                visible: root.showInstanceLabel && root.instanceName !== ""
+                text: root.instanceName
+                width: Math.min(implicitWidth, 96)
+                maximumLineCount: 1
+                elide: Text.ElideRight
                 font.pixelSize: Theme.barTextSize(root.barThickness, root.barConfig?.fontScale, root.barConfig?.maximizeWidgetText)
-                color: Theme.surfaceText
+                color: Theme.surfaceVariantText
+                anchors.verticalCenter: parent.verticalCenter
+            }
+
+            Row {
+                visible: root.pillItems.length === 0
+                spacing: Theme.spacingXS
+                anchors.verticalCenter: parent.verticalCenter
+
+                ProviderMark {
+                    providerData: null
+                    anchors.verticalCenter: parent.verticalCenter
+                }
+
+                StyledText {
+                    text: root.pillText("%")
+                    visible: text !== ""
+                    font.pixelSize: Theme.barTextSize(root.barThickness, root.barConfig?.fontScale, root.barConfig?.maximizeWidgetText)
+                    color: Theme.surfaceText
+                    anchors.verticalCenter: parent.verticalCenter
+                }
+            }
+
+            Repeater {
+                model: root.visiblePillItems
+
+                delegate: Row {
+                    id: providerPillRow
+                    required property var modelData
+                    spacing: Theme.spacingXS
+                    anchors.verticalCenter: parent.verticalCenter
+
+                    ProviderMark {
+                        providerData: providerPillRow.modelData.provider
+                        anchors.verticalCenter: parent.verticalCenter
+
+                        MouseArea {
+                            anchors.fill: parent
+                            acceptedButtons: Qt.LeftButton
+                            cursorShape: Qt.PointingHandCursor
+                            onPressed: mouse => {
+                                mouse.accepted = root.focusPillTarget(providerPillRow.modelData.provider.provider, "");
+                            }
+                        }
+                    }
+
+                    Repeater {
+                        model: providerPillRow.modelData.quotas
+
+                        delegate: Item {
+                            id: quotaPillItem
+                            required property var modelData
+                            implicitWidth: quotaPillRow.implicitWidth
+                            implicitHeight: quotaPillRow.implicitHeight
+                            anchors.verticalCenter: parent.verticalCenter
+
+                            Row {
+                                id: quotaPillRow
+                                spacing: Theme.spacingXS
+
+                                QuotaRing {
+                                    width: root.iconSize
+                                    height: root.iconSize
+                                    visible: quotaPillItem.modelData.fraction >= 0
+                                    fraction: quotaPillItem.modelData.fraction >= 0 ? quotaPillItem.modelData.fraction : 0
+                                    anchors.verticalCenter: parent.verticalCenter
+                                }
+
+                                StyledText {
+                                    text: root.quotaPillText(quotaPillItem.modelData.fraction, "%")
+                                    visible: text !== ""
+                                    font.pixelSize: Theme.barTextSize(root.barThickness, root.barConfig?.fontScale, root.barConfig?.maximizeWidgetText)
+                                    color: Theme.surfaceText
+                                    anchors.verticalCenter: parent.verticalCenter
+                                }
+                            }
+
+                            MouseArea {
+                                anchors.fill: parent
+                                acceptedButtons: Qt.LeftButton
+                                cursorShape: Qt.PointingHandCursor
+                                onPressed: mouse => {
+                                    mouse.accepted = root.focusPillTarget(
+                                        providerPillRow.modelData.provider.provider,
+                                        quotaPillItem.modelData.authIndex || ""
+                                    );
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            StyledText {
+                visible: root.pillOverflowCount > 0
+                text: "+" + root.pillOverflowCount
+                font.pixelSize: Theme.barTextSize(root.barThickness, root.barConfig?.fontScale, root.barConfig?.maximizeWidgetText)
+                color: Theme.surfaceVariantText
                 anchors.verticalCenter: parent.verticalCenter
             }
 
@@ -883,36 +1418,141 @@ PluginComponent {
 
     verticalBarPill: Component {
         Column {
-            spacing: Theme.spacingXS
+            id: columnPillRoot
+            spacing: Theme.spacingS
             opacity: root.dataLive ? 1 : 0.6
             Accessible.name: root.pillTooltip
 
             DTooltipV2 {
                 id: columnTip
+                multiline: true
             }
 
             HoverHandler {
-                onHoveredChanged: hovered ? columnTip.show(root.pillTooltip, parent, 0, 0, "right") : columnTip.hide()
+                id: columnHover
+                onHoveredChanged: {
+                    if (hovered) {
+                        root.nowMs = Date.now();
+                        columnTip.show(root.pillTooltip, columnPillRoot, 0, 0, "right");
+                    } else {
+                        columnTip.hide();
+                    }
+                }
             }
 
-            ProviderMark {
-                anchors.horizontalCenter: parent.horizontalCenter
+            Connections {
+                target: root
+                function onPillTooltipChanged() {
+                    if (columnHover.hovered)
+                        columnTip.show(root.pillTooltip, columnPillRoot, 0, 0, "right");
+                }
             }
-
-            QuotaRing {
-                width: root.iconSize
-                height: root.iconSize
-                visible: root.remaining >= 0
-                fraction: root.remaining
-                anchors.horizontalCenter: parent.horizontalCenter
-            }
-
 
             StyledText {
-                text: root.pillText("%")
-                visible: text !== ""
+                visible: root.showInstanceLabel && root.instanceName !== ""
+                text: root.instanceName
+                width: Math.min(implicitWidth, Math.max(16, root.barThickness - 4))
+                maximumLineCount: 1
+                elide: Text.ElideRight
                 font.pixelSize: Theme.barTextSize(root.barThickness, root.barConfig?.fontScale, root.barConfig?.maximizeWidgetText)
-                color: Theme.surfaceText
+                color: Theme.surfaceVariantText
+                anchors.horizontalCenter: parent.horizontalCenter
+            }
+
+            Column {
+                visible: root.pillItems.length === 0
+                spacing: Theme.spacingXS
+                anchors.horizontalCenter: parent.horizontalCenter
+
+                ProviderMark {
+                    providerData: null
+                    anchors.horizontalCenter: parent.horizontalCenter
+                }
+
+                StyledText {
+                    text: root.pillText("%")
+                    visible: text !== ""
+                    font.pixelSize: Theme.barTextSize(root.barThickness, root.barConfig?.fontScale, root.barConfig?.maximizeWidgetText)
+                    color: Theme.surfaceText
+                    anchors.horizontalCenter: parent.horizontalCenter
+                }
+            }
+
+            Repeater {
+                model: root.visiblePillItems
+
+                delegate: Column {
+                    id: providerPillColumn
+                    required property var modelData
+                    spacing: Theme.spacingXS
+                    anchors.horizontalCenter: parent.horizontalCenter
+
+                    ProviderMark {
+                        providerData: providerPillColumn.modelData.provider
+                        anchors.horizontalCenter: parent.horizontalCenter
+
+                        MouseArea {
+                            anchors.fill: parent
+                            acceptedButtons: Qt.LeftButton
+                            cursorShape: Qt.PointingHandCursor
+                            onPressed: mouse => {
+                                mouse.accepted = root.focusPillTarget(providerPillColumn.modelData.provider.provider, "");
+                            }
+                        }
+                    }
+
+                    Repeater {
+                        model: providerPillColumn.modelData.quotas
+
+                        delegate: Item {
+                            id: quotaPillVItem
+                            required property var modelData
+                            implicitWidth: quotaPillColumn.implicitWidth
+                            implicitHeight: quotaPillColumn.implicitHeight
+                            anchors.horizontalCenter: parent.horizontalCenter
+
+                            Column {
+                                id: quotaPillColumn
+                                spacing: Theme.spacingXS
+
+                                QuotaRing {
+                                    width: root.iconSize
+                                    height: root.iconSize
+                                    visible: quotaPillVItem.modelData.fraction >= 0
+                                    fraction: quotaPillVItem.modelData.fraction >= 0 ? quotaPillVItem.modelData.fraction : 0
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                }
+
+                                StyledText {
+                                    text: root.quotaPillText(quotaPillVItem.modelData.fraction, "%")
+                                    visible: text !== ""
+                                    font.pixelSize: Theme.barTextSize(root.barThickness, root.barConfig?.fontScale, root.barConfig?.maximizeWidgetText)
+                                    color: Theme.surfaceText
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                }
+                            }
+
+                            MouseArea {
+                                anchors.fill: parent
+                                acceptedButtons: Qt.LeftButton
+                                cursorShape: Qt.PointingHandCursor
+                                onPressed: mouse => {
+                                    mouse.accepted = root.focusPillTarget(
+                                        providerPillColumn.modelData.provider.provider,
+                                        quotaPillVItem.modelData.authIndex || ""
+                                    );
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            StyledText {
+                visible: root.pillOverflowCount > 0
+                text: "+" + root.pillOverflowCount
+                font.pixelSize: Theme.barTextSize(root.barThickness, root.barConfig?.fontScale, root.barConfig?.maximizeWidgetText)
+                color: Theme.surfaceVariantText
                 anchors.horizontalCenter: parent.horizontalCenter
             }
 
@@ -948,13 +1588,21 @@ PluginComponent {
                 value: Math.round(Math.min(root.basePopoutHeight * 1.5,
                                            popoutRoot.headerHeight + accountsColumn.height + Theme.spacingL))
             }
+            onVisibleChanged: {
+                if (visible && root.pendingRevealKey !== "")
+                    revealPending();
+            }
+
             Connections {
                 target: popoutRoot.parentPopout
                 function onOpened() {
                     root.focusKey = "";
                     root.selectedAccount = "";
                     dayOverlay.day = null;
-                    activityScroll.contentY = 0;
+                    if (root.pendingRevealKey)
+                        popoutRoot.revealPending();
+                    else
+                        activityScroll.contentY = 0;
                     Qt.callLater(() => openFocus.forceActiveFocus());
                 }
             }
@@ -968,7 +1616,35 @@ PluginComponent {
                     var active = popoutRoot.Window.activeFocusItem;
                     if (active && active !== popoutRoot && active.rowHeader !== true)
                         return;
-                    var rows = { account: accountRows, family: familyRows, tab: providerTabs, chip: chipRows }[root.focusKey.split(":")[0]];
+                    var kind = root.focusKey.split(":")[0];
+                    if (kind === "quota") {
+                        for (var q = 0; q < headlineQuotaRows.count; q++) {
+                            var qRow = headlineQuotaRows.itemAt(q);
+                            if (qRow && qRow.focusKey === root.focusKey) {
+                                if (!qRow.focusTarget.activeFocus)
+                                    qRow.focusTarget.forceActiveFocus();
+                                return;
+                            }
+                        }
+                        for (var a = 0; a < accountRows.count; a++) {
+                            var acc = accountRows.itemAt(a);
+                            var accQuotas = acc ? acc.quotaRepeater : null;
+                            if (!accQuotas)
+                                continue;
+                            for (var aq = 0; aq < accQuotas.count; aq++) {
+                                var aqRow = accQuotas.itemAt(aq);
+                                if (aqRow && aqRow.focusKey === root.focusKey) {
+                                    if (!aqRow.focusTarget.activeFocus)
+                                        aqRow.focusTarget.forceActiveFocus();
+                                    return;
+                                }
+                            }
+                        }
+                        root.focusKey = "";
+                        providerTabs.itemAt(root.focusedIndex)?.forceActiveFocus();
+                        return;
+                    }
+                    var rows = { account: accountRows, family: familyRows, tab: providerTabs, chip: chipRows }[kind];
                     if (!rows)
                         return;
                     for (var i = 0; i < rows.count; i++) {
@@ -990,6 +1666,10 @@ PluginComponent {
                 function onVisibleFamiliesChanged() { popoutRoot.restoreFocus(); }
                 function onVisibleProvidersChanged() { popoutRoot.restoreFocus(); }
                 function onAccountChipListChanged() { popoutRoot.restoreFocus(); }
+                function onPendingRevealKeyChanged() {
+                    if (root.pendingRevealKey !== "")
+                        popoutRoot.revealPending();
+                }
             }
 
             function reveal(item) {
@@ -997,10 +1677,32 @@ PluginComponent {
                 activityScroll.contentY = Math.max(0, Math.min(top, Math.max(activityScroll.contentY, top + item.height - activityScroll.height)));
             }
 
+            function revealPending() {
+                if (root.pendingRevealKey === "" || !popoutRoot.visible)
+                    return;
+                var targetKey = root.pendingRevealKey;
+                Qt.callLater(() => {
+                    if (root.pendingRevealKey !== targetKey || !popoutRoot.visible)
+                        return;
+                    for (var i = 0; i < accountRows.count; i++) {
+                        var row = accountRows.itemAt(i);
+                        if (row && row.focusKey === targetKey) {
+                            popoutRoot.reveal(row);
+                            root.pendingRevealKey = "";
+                            return;
+                        }
+                    }
+                    root.pendingRevealKey = "";
+                });
+            }
+
             Connections {
                 target: root
                 function onFocusedProviderIdChanged() {
-                    activityScroll.contentY = 0;
+                    if (root.pendingRevealKey)
+                        popoutRoot.revealPending();
+                    else
+                        activityScroll.contentY = 0;
                     dayOverlay.day = null;
                     for (var item = popoutRoot.Window.activeFocusItem; item; item = item.parent) {
                         if (item === accountsColumn || item === navTabs) {
@@ -1041,22 +1743,38 @@ PluginComponent {
 
                 Item {
                     width: parent.width
-                    height: Math.max(40, statusLine.implicitHeight + Theme.spacingS)
+                    height: Math.max(40, headerTextColumn.implicitHeight + Theme.spacingS)
 
-                    StyledText {
-                        id: statusLine
+                    Column {
+                        id: headerTextColumn
                         anchors.left: parent.left
                         anchors.leftMargin: Theme.spacingM
                         anchors.right: headerActions.left
                         anchors.rightMargin: Theme.spacingS
                         anchors.verticalCenter: parent.verticalCenter
-                        visible: root.focusedIndex >= 0
-                        text: root.statusText
-                        wrapMode: Text.WordWrap
-                        maximumLineCount: 2
-                        elide: Text.ElideRight
-                        font.pixelSize: Theme.fontSizeSmall
-                        color: root.statusColor
+                        spacing: 2
+
+                        StyledText {
+                            visible: root.instanceName !== ""
+                            width: parent.width
+                            text: root.instanceName
+                            elide: Text.ElideRight
+                            font.pixelSize: Theme.fontSizeMedium
+                            font.weight: Font.Medium
+                            color: Theme.surfaceText
+                        }
+
+                        StyledText {
+                            id: statusLine
+                            width: parent.width
+                            visible: root.focusedIndex >= 0
+                            text: root.statusText
+                            wrapMode: Text.WordWrap
+                            maximumLineCount: 2
+                            elide: Text.ElideRight
+                            font.pixelSize: Theme.fontSizeSmall
+                            color: root.statusColor
+                        }
                     }
 
                     Row {
@@ -1070,10 +1788,12 @@ PluginComponent {
                             iconName: "refresh"
                             buttonSize: 32
                             tooltipText: root.tr("Refresh")
-                            enabled: !quotaProcess.running
-                            iconColor: quotaProcess.running ? Theme.surfaceVariantText : Theme.surfaceText
+                            enabled: !quotaProcess.running && !root.variantMissing
+                            iconColor: quotaProcess.running || root.variantMissing ? Theme.surfaceVariantText : Theme.surfaceText
                             anchors.verticalCenter: parent.verticalCenter
                             onClicked: {
+                                if (root.variantMissing)
+                                    return;
                                 root.forceFetch = true;
                                 if (!quotaProcess.running)
                                     quotaProcess.running = true;
@@ -1099,6 +1819,8 @@ PluginComponent {
                             required property int index
                             readonly property var modelData: root.visibleProviders[index] ?? ({ provider: "", aggregate: null, problem: false })
                             readonly property bool focused: index === root.focusedIndex
+                            readonly property string pinSpec: modelData.provider !== "" ? root.encodePinPart(modelData.provider) : ""
+                            readonly property bool pinned: pinSpec !== "" && root.isPinned(pinSpec)
                             readonly property string iconSource: root.providerIconSource(modelData.provider)
 
                             height: 36
@@ -1110,14 +1832,36 @@ PluginComponent {
                             readonly property string tip: root.tabTooltip(modelData)
                             activeFocusOnTab: true
                             Accessible.role: Accessible.PageTab
-                            Accessible.name: tip
+                            Accessible.name: tip + (pinned ? " · " + root.tr("pinned") : "")
                             Keys.onSpacePressed: root.focusPage(index)
                             Keys.onReturnPressed: root.focusPage(index)
                             Keys.onEnterPressed: root.focusPage(index)
+                            Keys.onPressed: event => {
+                                if (event.key === Qt.Key_P && providerTab.pinSpec !== "") {
+                                    root.togglePin(providerTab.pinSpec);
+                                    event.accepted = true;
+                                }
+                            }
                             readonly property string focusKey: "tab:" + modelData.provider
                             readonly property Item focusTarget: providerTab
                             readonly property bool rowHeader: true
                             onActiveFocusChanged: if (activeFocus) root.focusKey = focusKey
+
+                            MouseArea {
+                                id: tabMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                acceptedButtons: Qt.LeftButton | Qt.RightButton
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: mouse => {
+                                    if (mouse.button === Qt.RightButton) {
+                                        if (providerTab.pinSpec !== "")
+                                            root.togglePin(providerTab.pinSpec);
+                                    } else {
+                                        root.focusPage(providerTab.index);
+                                    }
+                                }
+                            }
 
                             Row {
                                 id: tabContent
@@ -1171,12 +1915,6 @@ PluginComponent {
                                 }
                             }
 
-                            MouseArea {
-                                anchors.fill: parent
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: root.focusPage(providerTab.index)
-                            }
-
                             Rectangle {
                                 anchors.fill: parent
                                 anchors.margins: 3
@@ -1188,6 +1926,49 @@ PluginComponent {
                             }
 
                             Rectangle {
+                                id: tabPin
+                                visible: (providerTab.pinned || tabMouse.containsMouse || tabPinMouse.containsMouse || providerTab.activeFocus) && providerTab.pinSpec !== ""
+                                width: 18
+                                height: 18
+                                radius: 9
+                                z: 2
+                                anchors.top: parent.top
+                                anchors.right: parent.right
+                                anchors.topMargin: -5
+                                anchors.rightMargin: -5
+                                color: Theme.surfaceContainerHigh
+                                border.width: 1
+                                border.color: providerTab.pinned ? Theme.primary : Theme.outlineLight
+                                readonly property string pinTip: (providerTab.pinned
+                                    ? root.tr("Unpin %1 from taskbar")
+                                    : root.tr("Pin %1 to taskbar")).replace("%1", providerTab.modelData.provider)
+                                onVisibleChanged: if (!visible) tabPinTooltip.hide()
+                                onPinTipChanged: if (tabPinMouse.containsMouse && visible) tabPinTooltip.show(pinTip, tabPin, 0, 0, "bottom")
+                                Component.onDestruction: tabPinTooltip.hide()
+
+                                DTooltipV2 {
+                                    id: tabPinTooltip
+                                }
+
+                                DIcon {
+                                    anchors.centerIn: parent
+                                    name: "push_pin"
+                                    size: 11
+                                    color: providerTab.pinned ? Theme.primary : (tabPinMouse.containsMouse ? Theme.surfaceText : Theme.surfaceVariantText)
+                                }
+
+                                MouseArea {
+                                    id: tabPinMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onEntered: tabPinTooltip.show(tabPin.pinTip, tabPin, 0, 0, "bottom")
+                                    onExited: tabPinTooltip.hide()
+                                    onClicked: root.togglePin(providerTab.pinSpec)
+                                }
+                            }
+
+                            Rectangle {
                                 visible: providerTab.modelData.problem === true && !root.isUntracked(providerTab.modelData.provider)
                                 width: 9
                                 height: 9
@@ -1195,9 +1976,11 @@ PluginComponent {
                                 color: Theme.error
                                 border.width: 1
                                 border.color: Theme.surfaceContainerHigh
-                                anchors.top: parent.top
+                                anchors.top: tabPin.visible ? undefined : parent.top
+                                anchors.bottom: tabPin.visible ? parent.bottom : undefined
                                 anchors.right: parent.right
                                 anchors.topMargin: -1
+                                anchors.bottomMargin: -1
                                 anchors.rightMargin: -1
                             }
                         }
@@ -1245,11 +2028,12 @@ PluginComponent {
 
                             StyledText {
                                 width: parent.width
-                                text: root.quota === null ? root.tr("Loading…") : root.quota.error || root.tr("no data")
+                                text: root.variantMissing ? root.tr("instance removed")
+                                    : root.quota === null ? root.tr("Loading…") : root.quota.error || root.tr("no data")
                                 horizontalAlignment: Text.AlignHCenter
                                 wrapMode: Text.WordWrap
                                 font.pixelSize: Theme.fontSizeMedium
-                                color: root.quota && root.quota.status !== "ok" ? Theme.error : Theme.surfaceVariantText
+                                color: root.variantMissing || (root.quota && root.quota.status !== "ok") ? Theme.error : Theme.surfaceVariantText
                             }
 
                             StyledText {
@@ -1349,6 +2133,7 @@ PluginComponent {
                                 }
 
                                 Repeater {
+                                    id: headlineQuotaRows
                                     model: root.pillProvider ? (root.pillProvider.aggregateGroups || []) : []
 
                                     delegate: QuotaRow {
@@ -1357,6 +2142,11 @@ PluginComponent {
                                         width: quotaContent.width
                                         group: modelData
                                         emphasis: index === root.limitingGroup
+                                        pinSpec: root.pillProvider && modelData.id
+                                            ? (root.encodePinPart(root.pillProvider.provider) + "/" + root.encodePinPart(modelData.id)) : ""
+                                        pinned: pinSpec !== "" && root.isPinned(pinSpec)
+                                        onPinToggled: spec => root.togglePin(spec)
+                                        onRevealed: item => popoutRoot.reveal(item)
                                     }
                                 }
 
@@ -1404,6 +2194,7 @@ PluginComponent {
                                 required property int index
                                 readonly property string focusKey: "account:" + expandKey
                                 readonly property Item focusTarget: accountHeader
+                                readonly property alias quotaRepeater: accountQuotaRows
                                 readonly property var modelData: root.otherAccounts[index]
                                     ?? ({ account: "", authIndex: "", status: "active", groups: [], error: "", noQuota: false })
 
@@ -1581,12 +2372,18 @@ PluginComponent {
                                     }
 
                                     Repeater {
+                                        id: accountQuotaRows
                                         model: accountCard.modelData.groups
 
                                         delegate: QuotaRow {
                                             required property var modelData
                                             width: accountBody.width
                                             group: modelData
+                                            pinSpec: root.pillProvider && accountCard.modelData.authIndex && modelData.id
+                                                ? (root.encodePinPart(root.pillProvider.provider) + "/" + root.encodePinPart(accountCard.modelData.authIndex) + "/" + root.encodePinPart(modelData.id)) : ""
+                                            pinned: pinSpec !== "" && root.isPinned(pinSpec)
+                                            onPinToggled: spec => root.togglePin(spec)
+                                            onRevealed: item => popoutRoot.reveal(item)
                                         }
                                     }
                                 }

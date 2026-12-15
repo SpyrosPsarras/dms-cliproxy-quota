@@ -28,8 +28,11 @@ freedesktop Secret Service vault.
 
 - **Taskbar pill** — the focused provider's logo and a ring filled with what
   *remains* of its quota, with the number beside it (under it on a vertical bar):
-  the worst group of the live account that took the newest request, so the
-  ring tracks the account the proxy is using now. The pill follows the
+  the worst group of the live account that took the newest request — or, before
+  any account reports a request time, the worst live account in the
+  highest-priority tier (a cold-start heuristic; actual proxy routing also
+  depends on cooldowns and model registrations) — so the ring tracks the
+  account the proxy is using now. The pill follows the
   provider that took the newest request. Picking a provider by hand holds
   until requests move to another provider. A provider whose accounts are all
   not serving — disabled, unavailable, or (when supported) in a non-active
@@ -44,18 +47,24 @@ freedesktop Secret Service vault.
   fetch error) and a refresh button, then one
   tab per provider with its icon and remaining percentage (the selected tab
   adds the provider's name), wrapping to a second row when they do not fit;
-  click a tab or press ←/→.
+  click a tab or press ←/→, or hover (or right-click) a tab to pin/unpin that
+  whole provider on the taskbar. Clicking a provider icon or quota ring in the
+  taskbar pill opens the popout straight to that provider (and expands the
+  pinned account if it came from Other accounts).
   Each provider page reads top to bottom:
   - **Quota card** — titled with the account these numbers come from and
-    its last request, with the provider's taskbar-warnings bell; one row per
-    quota group with its reset countdown and a bar; then the account's
+    its last request, with the provider's taskbar-warnings bell; one
+    row per quota group with its reset countdown and a bar (click any row to
+    pin or unpin that metric on the taskbar); then the account's
     ok/failed counters and any error. The group that sets the taskbar number
     is in bold. A pace warning appears only when a group is being used faster
     than its window.
-  - **Other accounts** — one line per remaining account: colour dot, name,
-    state tags and its
-    lowest remaining percentage. Click to see last request, ok/failed
-    counters, any error and per-group bars. Accounts with an error open by
+  - **Other accounts** — one line per remaining account, ranked by
+    CLIProxyAPI `priority` (higher first, server order on ties): colour dot,
+    name, state tags and its lowest remaining percentage. Click to see
+    priority (when non-zero), last request, ok/failed counters, any error and
+    per-group bars (click any row to pin that account's group to the taskbar).
+    Accounts with an error open by
     default; what you open or close stays that way across refreshes.
     Disabled accounts are listed and labelled, never silently dropped; an
     account whose provider reports no quota says "no quota reported" instead
@@ -123,9 +132,31 @@ never writes a resolved key anywhere:
    real quota. Prefer the vault.
 
 Settings: vault lookup command, endpoint override (any form works — a pasted
-`/v1` base is stripped to its origin), literal key, refresh interval. The
-endpoint override matters when the widget should watch a different proxy than
-pi uses, or when pi is not installed at all.
+`/v1` base is stripped to its origin), literal key, untracked providers,
+refresh interval, **Pinned Quotas** (comma-separated `provider`,
+`provider/group`, or `provider/authIndex/group` specs — where the middle
+segment is the account's `authIndex` — to pin in the taskbar pill, `*` for all
+providers, or empty to follow the focused provider; also toggled directly from
+provider tabs — hover, right-click, or press `P` — and quota rows in the
+popout), and **Show all quota groups in bar** (show a ring and percentage for
+every quota group of each displayed provider instead of only its lowest group,
+capped at 8 rings plus a `+N` badge). The endpoint override
+matters when the widget should watch a different proxy than pi uses, or when pi
+is not installed at all.
+
+### Multiple instances
+
+To watch more than one CLIProxyAPI server at the same time, add named
+**Instances** in the plugin settings. Each instance has its own endpoint,
+vault command or literal key, untracked providers, refresh interval, and
+optional bar label, and appears as a separate widget under **Bar Settings →
+Add Widget**. Named instances do not inherit pi's config or the default vault
+command, so a second server never receives the default proxy's credentials.
+Once any named instance is added, DMS's **Bar Settings → Add Widget** lists
+only the named instances (`CLIProxyAPI Quota - <name>`); any existing default
+widget keeps working, and deleting all named instances restores the bare widget
+entry. Removing an instance stops any widget still referencing it from polling.
+Cache and usage history stay isolated per server origin.
 
 ## How it works
 

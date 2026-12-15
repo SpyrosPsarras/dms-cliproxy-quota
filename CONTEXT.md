@@ -12,7 +12,9 @@ _Avoid_: subscription, service, vendor
 
 **Account**:
 One credential CLIProxyAPI holds for a provider. A provider may have several;
-the proxy routes each request to whichever live account has headroom.
+the proxy routes each request to whichever live account has headroom, preferring
+higher `priority` values first (default `0`). Within a provider, accounts are
+stably ranked by descending `priority`.
 _Avoid_: auth file, subscription, user
 
 **Account colour**:
@@ -45,7 +47,7 @@ _Avoid_: usage, used, consumed
 **Aggregate**:
 A provider's headline number: the worst group of the live account that took the
 newest request. If no live account reports a request time, the worst group
-across all live accounts.
+within the highest-priority live account tier.
 The winning account has `headline: true`; the popout names it on the quota card and
 lists the other accounts below.
 _Avoid_: total, average
@@ -61,8 +63,13 @@ The provider whose live account took the newest request, by `lastRequestAt`.
 Persisted, so a change while the shell was off still moves the focus.
 
 **Pill**:
-The taskbar element: a ring for the focused provider's aggregate, plus a
-warning glyph when every tracked provider has a problem. A provider has a
+The taskbar element: by default a ring for the focused provider's aggregate,
+plus a warning glyph when every tracked provider has a problem. Can optionally
+pin specific providers or quota metrics (`pinnedQuotas`: `*` for all providers,
+`provider`, `provider/group`, or `provider/authIndex/group` — where the middle
+segment is the account's `authIndex` — also toggled directly from the popout)
+and/or display every quota group per displayed provider (`showAllGroups`),
+capped at 8 rings in the bar with a `+N` overflow badge. A provider has a
 problem when none of its accounts is serving; its tab carries a dot.
 
 **Contract version**:
@@ -84,3 +91,9 @@ _Avoid_: muted, ignored, hidden
 **Stale**:
 Data the plugin cannot vouch for as current: the server marked it stale, or the
 fetch failed. Stale numbers are dimmed and never presented as live.
+
+**Instance**:
+A named CLIProxyAPI configuration backed by a DMS plugin variant (`cliproxyQuota:<variantId>`).
+Each instance has its own endpoint, key chain inputs, refresh interval, untracked providers,
+and focus state, and appears as its own widget under Bar Settings → Add Widget.
+_Avoid_: profile, account, server slot
